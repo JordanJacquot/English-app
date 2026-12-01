@@ -79,13 +79,18 @@ Le demandeur a laissé le choix technique au concepteur ; l'approche 1 est le ch
 │  │                        │  │
 │  └────────────────────────┘  │
 │                              │
+│  ┌────────────────────────┐  │
+│  │     Aller plus loin    │  │
+│  └────────────────────────┘  │
+│                              │
 │  Mes mots        Réglages    │
 └──────────────────────────────┘
 ```
 
-- Un seul gros bouton. Les deux liens du bas sont discrets.
-- Si la séance du jour est déjà faite : « Bravo, c'est fait pour aujourd'hui ! » et un bouton « Encore un peu » qui
-  lance une courte révision.
+- Un gros bouton principal, un bouton secondaire « Aller plus loin ». Les deux liens du bas sont discrets.
+- Si la séance du jour est déjà faite : « Bravo, c'est fait pour aujourd'hui ! », et le gros bouton devient
+  « Continuer » : il lance une nouvelle séance complète, avec de nouveaux mots. Elle peut enchaîner autant de séances
+  qu'elle veut dans la même journée.
 - Les compteurs ne baissent jamais : nombre de mots appris, nombre de jours où elle est venue (un total, pas une série
   qui se casse).
 
@@ -101,7 +106,8 @@ Une séance enchaîne des cartes, une par écran, avec une barre de progression 
 
 La durée prime sur les quantités (choix du concepteur) : une séance vise 5 minutes et ne dépasse pas environ 20
 cartes, cartes ratées qui reviennent comprises. Si la révision est chargée, on réduit les nouveautés du jour, jamais
-l'inverse. Les 30 leçons représentent donc environ deux mois à raison d'une séance par jour.
+l'inverse. Les 30 leçons représentent donc environ deux mois à raison d'une seule séance par jour, et beaucoup moins
+pour qui enchaîne les séances ou passe par « Aller plus loin ».
 
 Types de cartes :
 
@@ -118,6 +124,27 @@ Types de cartes :
 
 Après une réponse : bonne, un message court et chaleureux ; fausse, la bonne réponse est montrée et lue, sans son
 désagréable ni rouge agressif, et la carte reviendra plus loin dans la même séance.
+
+### Aller plus loin
+
+Demande du demandeur : les 5 minutes par jour sont un minimum confortable, pas un plafond. Une personne qui aime
+apprendre doit pouvoir avancer aussi vite qu'elle veut, jusqu'à finir tout le programme en une semaine.
+
+- L'écran montre le chemin : les 6 thèmes et leurs leçons, avec ce qui est fait, la leçon en cours, et la suite.
+- Elle peut lancer la leçon suivante **en entier** (tous ses mots d'un coup, sans la limite de 4 nouveautés), autant
+  de leçons qu'elle veut à la suite.
+- Elle peut refaire une leçon déjà faite, pour le plaisir ou pour se rassurer. Refaire une leçon ne fait jamais
+  baisser le niveau d'un mot.
+- Les leçons se suivent dans l'ordre : la suivante s'ouvre quand la précédente est faite. Pas de saut, pour qu'une
+  phrase ne contienne jamais de mot pas encore vu (choix du concepteur).
+- Aucune limite par jour, aucun message qui freine. La fin de chaque séance propose simplement « Continuer » ou
+  « C'est bon pour aujourd'hui ».
+- Quand tout le programme est fini : un écran de félicitations, puis la séance du jour devient une séance de révision
+  et « Aller plus loin » propose de refaire un thème au choix. De nouveaux thèmes arrivent par mise à jour de l'appli.
+
+Conséquence pour la révision : les mots appris en avance entrent dans la révision automatique comme les autres. Après
+une grosse journée, beaucoup de mots arrivent à échéance en même temps ; la séance du jour en prend toujours 8 au
+plus, les plus anciens d'abord, et le reste attend sans rien perdre.
 
 ### Mes mots
 
