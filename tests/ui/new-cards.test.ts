@@ -57,7 +57,7 @@ const falseCard = (it: Item, shown: string): Card => ({ type: 'truefalse', item:
 const gap = (it: Item): Card => gapCard(it, seeded(1))!;
 const spell = (it: Item): Card => spellCard(it, seeded(1));
 
-const dueState = (level: ItemState['level']): ItemState => ({ level, due: TODAY, known: false });
+const dueState = (level: ItemState['level']): ItemState => ({ level, due: TODAY, known: false, misses: 0, last: null });
 
 /** Une progression où les éléments sont à revoir, au niveau donné ; les présentations déjà vues par défaut. */
 function learned(items: Item[], level: ItemState['level'] = 2, seenIntros: string[] = ALL_SEEN): Progress {

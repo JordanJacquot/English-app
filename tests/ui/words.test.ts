@@ -36,7 +36,7 @@ function fiveSeen() {
   const first = a.items.slice(0, 3);
   const second = b.items.slice(0, 2);
   const p = emptyProgress();
-  for (const it of [...second, ...first].reverse()) p.items[it.id] = { level: 3, due: '2026-12-20', known: true };
+  for (const it of [...second, ...first].reverse()) p.items[it.id] = { level: 3, due: '2026-12-20', known: true, misses: 0, last: null };
   return { p, a, b, first, second };
 }
 

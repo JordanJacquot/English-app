@@ -3,17 +3,24 @@ import { applySession } from '../../src/core/apply';
 import { planDaily, planLesson, type CardResult, type SessionPlan } from '../../src/core/session';
 import { allLessons } from '../../src/content';
 import { addDays, type Day } from '../../src/core/dates';
-import { daysCount, emptyProgress, learnedCount, type Progress } from '../../src/core/progress';
+import { daysCount, emptyProgress, learnedCount, repair, type Progress } from '../../src/core/progress';
 import { firstSeen, review, type ItemState } from '../../src/core/srs';
 import { seeded } from '../helpers/rng';
+import { buildCard, hearCard, replyCard, replyTurns, sceneCard } from '../../src/core/exercises';
+import { PATTERNS } from '../../src/content/patterns';
+import { DIALOGUES } from '../../src/content/dialogues';
+import type { Card, CardType } from '../../src/core/session';
 
 const today: Day = '2026-12-01';
 const lessons = allLessons();
 const programItems = lessons.flatMap((l) => l.items);
 
 function state(level: ItemState['level'], due: Day): ItemState {
-  return { level, due, known: false };
+  return { level, due, known: false, misses: 0, last: null };
 }
+
+/** Le niveau, l'échéance et « connu » seuls : ce que fixe la révision à cinq niveaux. */
+const core = (s: ItemState | undefined) => (s === undefined ? undefined : { level: s.level, due: s.due, known: s.known });
 
 /** Tous les résultats d'un plan, chacun réussi ou non selon `correct`. */
 function allResults(plan: SessionPlan, correct: boolean): CardResult[] {
@@ -34,7 +41,8 @@ describe('report des résultats', () => {
     const out = applySession(base, plan, allResults(plan, true), today, true);
     const seen = new Set(plan.cards.map((c) => c.item.id));
     expect(Object.keys(out.items).sort()).toEqual([...seen].sort());
-    for (const id of seen) expect(out.items[id]).toEqual(firstSeen(today));
+    for (const id of seen) expect(core(out.items[id])).toEqual(core(firstSeen(today)));
+    for (const id of seen) expect(out.items[id].misses).toBe(0);
   });
 
   it('une nouveauté sans carte découvrir ne compte pas', () => {
@@ -49,7 +57,7 @@ describe('report des résultats', () => {
     const base = oneDue(2);
     const plan = planDaily(base, today, seeded(1));
     const out = applySession(base, plan, [{ itemId: programItems[0].id, type: 'recognize', correct: true }], today, true);
-    expect(out.items[programItems[0].id]).toEqual(review(state(2, today), true, today));
+    expect(out.items[programItems[0].id]).toEqual({ ...review(state(2, today), true, today), last: 'recognize' });
     expect(out.items[programItems[0].id].level).toBe(3);
   });
 
@@ -61,7 +69,11 @@ describe('report des résultats', () => {
       { itemId: id, type: 'translate', correct: true },
       { itemId: id, type: 'translate', correct: false },
     ];
-    expect(applySession(base, plan, results, today, true).items[id]).toEqual(firstSeen(today));
+    expect(applySession(base, plan, results, today, true).items[id]).toEqual({
+      ...firstSeen(today),
+      misses: 1,
+      last: 'translate',
+    });
   });
 
   it('une carte parler ratée ne change rien', () => {
@@ -124,9 +136,11 @@ describe('report des résultats', () => {
       expect(applySession(up, planUp, [{ itemId: id, type, correct: true }], today, true).items[id].level).toBe(3);
       const down = oneDue(4);
       const planDown = planDaily(down, today, seeded(1));
-      expect(applySession(down, planDown, [{ itemId: id, type, correct: false }], today, true).items[id]).toEqual(
-        firstSeen(today),
-      );
+      expect(applySession(down, planDown, [{ itemId: id, type, correct: false }], today, true).items[id]).toEqual({
+        ...firstSeen(today),
+        misses: 1,
+        last: type,
+      });
     }
   });
 
@@ -159,11 +173,13 @@ describe('report des résultats', () => {
     const plan = planDaily(base, today, seeded(1));
     expect(plan.scored).toBe(false);
     const out = applySession(base, plan, allResults(plan, false), today, true);
-    expect(out.items).toEqual(base.items);
+    const unchanged = (items: Record<string, ItemState>) =>
+      Object.fromEntries(Object.entries(items).map(([id, s]) => [id, { ...core(s), misses: s.misses }]));
+    expect(unchanged(out.items)).toEqual(unchanged(base.items));
 
     const replay = planLesson(base, lessons[0].id, seeded(1));
     const out2 = applySession(base, replay, allResults(replay, false), today, true);
-    expect(out2.items).toEqual(base.items);
+    expect(unchanged(out2.items)).toEqual(unchanged(base.items));
   });
 
   it('une séance appliquée en partie puis en entier ne compte rien deux fois', () => {
@@ -218,7 +234,7 @@ describe('report des résultats', () => {
     expect(partial.lessonsDone).toEqual([]);
     const out = applySession(base, plan, allResults(plan, true), today, true);
     expect(out.lessonsDone).toEqual([lesson.id]);
-    for (const item of lesson.items) expect(out.items[item.id]).toEqual(firstSeen(today));
+    for (const item of lesson.items) expect(core(out.items[item.id])).toEqual(core(firstSeen(today)));
   });
 
   it('ajoute le jour une seule fois, et seulement s\'il y a un résultat', () => {
@@ -278,9 +294,9 @@ describe('faire la leçon en cours avec des éléments déjà vus', () => {
     const plan = planLesson(base, lessons[0].id, seeded(1));
     expect(plan.scored).toBe(true);
     const out = applySession(base, plan, allResults(plan, true), today, true);
-    for (const id of seen) expect(out.items[id]).toEqual(base.items[id]);
+    for (const id of seen) expect(core(out.items[id])).toEqual(core(base.items[id]));
     for (const item of lessons[0].items) {
-      if (!seen.includes(item.id)) expect(out.items[item.id]).toEqual(firstSeen(today));
+      if (!seen.includes(item.id)) expect(core(out.items[item.id])).toEqual(core(firstSeen(today)));
     }
   });
 
@@ -292,7 +308,7 @@ describe('faire la leçon en cours avec des éléments déjà vus', () => {
       r.itemId === seen[0] && r.type === 'recognize' ? { ...r, correct: false } : r,
     );
     const out = applySession(base, plan, results, today, true);
-    expect(out.items[seen[0]]).toEqual(firstSeen(today));
+    expect(core(out.items[seen[0]])).toEqual(core(firstSeen(today)));
   });
 
   it('un élément à revoir aujourd\'hui et réussi monte toujours', () => {
@@ -300,7 +316,7 @@ describe('faire la leçon en cours avec des éléments déjà vus', () => {
     base.items[seen[0]] = state(2, today);
     const plan = planLesson(base, lessons[0].id, seeded(1));
     const out = applySession(base, plan, allResults(plan, true), today, true);
-    expect(out.items[seen[0]]).toEqual(review(state(2, today), true, today));
+    expect(core(out.items[seen[0]])).toEqual(core(review(state(2, today), true, today)));
   });
 
   it("un résultat dont l'élément n'est pas dans le plan est ignoré", () => {
@@ -312,5 +328,138 @@ describe('faire la leçon en cours avec des éléments déjà vus', () => {
     const out = applySession(base, plan, results, today, true);
     expect(out.items[foreign.id]).toBeUndefined();
     expect(Object.keys(out.items).sort()).toEqual([...inPlan].sort());
+  });
+});
+
+describe('ce qui résiste, le dernier exercice, les compétences et les scènes', () => {
+  const id = programItems[0].id;
+  const item = programItems[0];
+  const card = (type: CardType): Card => ({ type, item, choices: [] });
+  /** Un plan fait à la main, noté ou non. */
+  const handPlan = (cards: Card[], scored = true): SessionPlan => ({ kind: 'daily', scored, lessonId: null, cards });
+  const r = (itemId: string, type: CardType, correct: boolean): CardResult => ({ itemId, type, correct });
+  const withMisses = (misses: number): Progress => {
+    const p = oneDue(3);
+    p.items[id] = { ...p.items[id], misses };
+    return p;
+  };
+  const scene = sceneCard(DIALOGUES[0]);
+  const dialogue = DIALOGUES.find((d) => replyTurns(d).length > 0)!;
+  const synthetic: Card[] = [
+    scene,
+    hearCard(PATTERNS[0], seeded(1)),
+    buildCard(PATTERNS[1], seeded(1)),
+    replyCard(dialogue, replyTurns(dialogue)[0], seeded(1)),
+  ];
+
+  it('une erreur ajoute 1, une réussite retire 1, jamais sous 0 ; le dernier exercice noté est retenu', () => {
+    const plan = handPlan([card('recognize'), card('gap'), card('translate')]);
+    const a = applySession(withMisses(1), plan, [r(id, 'recognize', false), r(id, 'gap', false)], today, true);
+    expect(a.items[id].misses).toBe(3);
+    expect(a.items[id].last).toBe('gap');
+    const b = applySession(withMisses(1), plan, [r(id, 'gap', true), r(id, 'translate', true)], today, true);
+    expect(b.items[id].misses).toBe(0);
+    expect(b.items[id].last).toBe('translate');
+    const c = applySession(withMisses(2), plan, [r(id, 'recognize', true), r(id, 'gap', false)], today, true);
+    expect(c.items[id].misses).toBe(2);
+  });
+
+  it('découvrir, parler, les jeux et les cartes fabriquées ne changent ni les erreurs ni le dernier exercice', () => {
+    for (const type of ['discover', 'speak', 'match', 'memory'] as const) {
+      const base = withMisses(2);
+      base.items[id] = { ...base.items[id], last: 'gap' };
+      const out = applySession(base, handPlan([card(type)]), [r(id, type, false)], today, true);
+      expect(out.items[id]).toEqual(base.items[id]);
+    }
+  });
+
+  it('une séance non notée retient le dernier exercice mais ne change pas les erreurs', () => {
+    const plan = handPlan([card('recognize'), card('gap')], false);
+    const out = applySession(withMisses(1), plan, [r(id, 'recognize', false), r(id, 'gap', false)], today, true);
+    expect(out.items[id].misses).toBe(1);
+    expect(out.items[id].last).toBe('gap');
+    expect(out.items[id].level).toBe(3);
+  });
+
+  it('une nouveauté ratée dès sa première séance compte une erreur', () => {
+    const plan = handPlan([card('discover'), card('recognize')]);
+    const out = applySession(emptyProgress(), plan, [r(id, 'discover', true), r(id, 'recognize', false)], today, true);
+    expect(out.items[id]).toEqual({ ...firstSeen(today), misses: 1, last: 'recognize' });
+  });
+
+  it('chaque résultat d’une carte qui nourrit une compétence s’ajoute à son historique', () => {
+    const base = oneDue(3);
+    base.skills = { ecoute: '1', lecture: '', ecriture: '0', parole: '' };
+    const [, hear, build, reply] = synthetic;
+    const plan = handPlan([card('recognize'), card('listen'), card('speak'), card('discover'), card('match'), ...synthetic]);
+    const results = [
+      r(id, 'recognize', true),
+      r(id, 'listen', false),
+      r(id, 'speak', false),
+      r(id, 'discover', true),
+      r(id, 'match', true),
+      r(scene.item.id, 'scene', true),
+      r(hear.item.id, 'hear', true),
+      r(build.item.id, 'build', false),
+      r(reply.item.id, 'reply', true),
+    ];
+    const out = applySession(base, plan, results, today, true);
+    expect(out.skills).toEqual({ ecoute: '1011', lecture: '1', ecriture: '00', parole: '0' });
+    expect(base.skills).toEqual({ ecoute: '1', lecture: '', ecriture: '0', parole: '' });
+    // Une séance non notée nourrit aussi les compétences.
+    expect(applySession(base, { ...plan, scored: false }, results, today, true).skills).toEqual(out.skills);
+  });
+
+  it('l’historique garde les 40 derniers essais', () => {
+    const base = oneDue(3);
+    base.skills = { ...base.skills, lecture: '0'.repeat(40) };
+    const out = applySession(base, handPlan([card('recognize')]), [r(id, 'recognize', true)], today, true);
+    expect(out.skills.lecture).toBe('0'.repeat(39) + '1');
+  });
+
+  it('une scène écoutée est retenue une seule fois', () => {
+    const base = emptyProgress();
+    const plan = handPlan([scene]);
+    const once = applySession(base, plan, [r(scene.item.id, 'scene', true)], today, false);
+    expect(once.scenesHeard).toEqual([scene.item.id]);
+    expect(applySession(once, plan, [r(scene.item.id, 'scene', true)], today, false).scenesHeard).toEqual([
+      scene.item.id,
+    ]);
+    expect(base.scenesHeard).toEqual([]);
+  });
+
+  it('une leçon faite compte sa scène comme écoutée, comme à la relecture d’une sauvegarde', () => {
+    const base = emptyProgress();
+    const plan = planLesson(base, lessons[0].id, seeded(1));
+    const out = applySession(base, plan, allResults(plan, true), today, true);
+    expect(out.lessonsDone).toEqual([lessons[0].id]);
+    expect(out.scenesHeard).toEqual([DIALOGUES.find((d) => d.afterLesson === lessons[0].id)!.id]);
+    expect(repair(JSON.parse(JSON.stringify(out)))).toEqual(out);
+  });
+
+  it('les cartes fabriquées ne donnent jamais de niveau, même avec un résultat découvrir', () => {
+    const plan = handPlan(synthetic);
+    const results = synthetic.flatMap((c) => [r(c.item.id, c.type, false), r(c.item.id, 'discover', true)]);
+    const out = applySession(emptyProgress(), plan, results, today, true);
+    expect(out.items).toEqual({});
+    expect(out.lessonsDone).toEqual([]);
+  });
+
+  it('appliquée en partie puis en entier, ou deux fois, la séance ne compte rien deux fois', () => {
+    const base = withMisses(1);
+    const plan = handPlan([card('recognize'), card('gap'), ...synthetic]);
+    const results = [
+      r(id, 'recognize', false),
+      r(id, 'gap', false),
+      ...synthetic.map((c) => r(c.item.id, c.type, true)),
+    ];
+    const alone = applySession(structuredClone(base), plan, results, today, true);
+    applySession(base, plan, results.slice(0, 3), today, false);
+    const after = applySession(base, plan, results, today, true);
+    expect(after).toEqual(alone);
+    expect(applySession(base, plan, results, today, true)).toEqual(alone);
+    expect(after.items[id].misses).toBe(3);
+    expect(after.skills).toEqual({ ecoute: '11', lecture: '00', ecriture: '1', parole: '' });
+    expect(after.scenesHeard).toEqual([scene.item.id]);
   });
 });

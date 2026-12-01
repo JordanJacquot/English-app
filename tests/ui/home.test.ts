@@ -107,7 +107,7 @@ describe('accueil', () => {
   it('deux tuiles de compteurs, au singulier pour 1', async () => {
     await start({
       ...emptyProgress(),
-      items: { 't1-l1-hello': { level: 1, due: '2026-12-02', known: false } },
+      items: { 't1-l1-hello': { level: 1, due: '2026-12-02', known: false, misses: 0, last: null } },
       daysVisited: ['2026-11-28', '2026-11-30'],
     });
     const tiles = [...root.querySelectorAll('.tuile')].map((t) => t.textContent);
@@ -164,7 +164,7 @@ describe('annonce de la séance du jour', () => {
   /** Les éléments donnés vus, à revoir le jour donné, et les leçons dont tout est vu marquées faites. */
   function seen(items: Item[], due: string): Progress {
     const p = emptyProgress();
-    for (const it of items) p.items[it.id] = { level: 1, due, known: false };
+    for (const it of items) p.items[it.id] = { level: 1, due, known: false, misses: 0, last: null };
     p.lessonsDone = lessons.filter((l) => l.items.every((it) => p.items[it.id])).map((l) => l.id);
     return p;
   }

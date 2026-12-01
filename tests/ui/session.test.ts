@@ -65,7 +65,7 @@ function plan(cards: Card[], kind: SessionPlan['kind'] = 'daily'): SessionPlan {
 }
 
 /** Un élément déjà appris, à revoir aujourd'hui. */
-const dueState = (level: ItemState['level']): ItemState => ({ level, due: TODAY, known: false });
+const dueState = (level: ItemState['level']): ItemState => ({ level, due: TODAY, known: false, misses: 0, last: null });
 
 async function start(p?: Progress): Promise<App> {
   if (p) await saveProgress(store, p);
@@ -219,7 +219,7 @@ describe('séance', () => {
     expect(seen).toEqual(['discover:t1-l1-hello', 'recognize:t1-l1-hello', 'listen:t1-l1-hello']);
     expect(onDone()).toBe(true);
     const saved = await loadProgress(store);
-    expect(saved.items[HELLO.id]).toEqual({ level: 1, due: '2026-12-02', known: false });
+    expect(saved.items[HELLO.id]).toEqual({ level: 1, due: '2026-12-02', known: false, misses: 0, last: 'listen' });
     expect(saved.lastDailyDone).toBe(TODAY);
     expect(saved.daysVisited).toEqual([TODAY]);
     expect(app.progress).toEqual(saved);
@@ -502,7 +502,7 @@ describe('les cartes', () => {
 });
 
 describe('répéter au micro', () => {
-  const learned = (): Progress => ({ ...emptyProgress(), items: { [HELLO.id]: { level: 2, due: '2026-12-05', known: false } } });
+  const learned = (): Progress => ({ ...emptyProgress(), items: { [HELLO.id]: { level: 2, due: '2026-12-05', known: false, misses: 0, last: null } } });
 
   it('canListen() faux : aucune carte à dire, la séance se termine normalement', async () => {
     voice.listening = false;
@@ -883,7 +883,7 @@ describe('écran de fin', () => {
     const all = lessons.flatMap((l) => l.items);
     const last = all[all.length - 1];
     const p = emptyProgress();
-    for (const it of all) if (it.id !== last.id) p.items[it.id] = { level: 2, due: '2027-01-01', known: false };
+    for (const it of all) if (it.id !== last.id) p.items[it.id] = { level: 2, due: '2027-01-01', known: false, misses: 0, last: null };
     p.lessonsDone = lessons.slice(0, -1).map((l) => l.id);
     await open([card('discover', last)], p);
     await playToEnd();

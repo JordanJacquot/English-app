@@ -255,3 +255,32 @@ describe('déroulé', () => {
     expect(s1.results).not.toBe(s0.results);
   });
 });
+
+describe('écouter la scène, comprendre, fabriquer, répondre', () => {
+  it('une carte scène est toujours juste et jamais remise, comme découvrir', () => {
+    const s = answer(startRunner(plan([card(1, 'scene')], 'daily')), false);
+    expect(s.results).toEqual([{ itemId: 'i1', type: 'scene', correct: true }]);
+    expect(s.queue).toHaveLength(1);
+    expect(next(s).done).toBe(true);
+  });
+
+  it('comprendre, fabriquer et répondre sont remises une fois, résultat du premier essai', () => {
+    for (const t of ['hear', 'build', 'reply'] as const) {
+      let s = startRunner(plan([card(1, t), card(2, 'recognize')], 'daily'));
+      s = next(answer(s, false));
+      expect(s.queue.map((c) => c.type)).toEqual([t, 'recognize', t]);
+      s = play(s, (c) => c.type === 'recognize');
+      expect(s.shown).toBe(3);
+      expect(s.results).toEqual([
+        { itemId: 'i1', type: t, correct: false },
+        { itemId: 'i2', type: 'recognize', correct: true },
+      ]);
+    }
+  });
+
+  it('elles respectent le plafond de 20', () => {
+    const types = ['hear', 'build', 'reply'] as const;
+    const cards = Array.from({ length: 16 }, (_, n) => card(n, types[n % 3]));
+    expect(play(startRunner(plan(cards, 'daily')), () => false).shown).toBe(HARD_CAP);
+  });
+});

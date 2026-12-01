@@ -27,8 +27,8 @@ function sample(): Progress {
   return {
     version: 1,
     items: {
-      a: { level: 2, due: '2026-12-03', known: false },
-      b: { level: 5, due: '2027-01-01', known: true },
+      a: { level: 2, due: '2026-12-03', known: false, misses: 3, last: 'gap' },
+      b: { level: 5, due: '2027-01-01', known: true, misses: 0, last: null },
     },
     lessonsDone: ['l1', 'l2'],
     daysVisited: ['2026-12-01', '2026-12-02'],
@@ -36,6 +36,8 @@ function sample(): Progress {
     settings: { textSize: 'tres-grand', slowVoice: true, speakCards: false, theme: 'jour' },
     seenIntros: ['truefalse', 'match'],
     dialoguesDone: ['t1-d1'],
+    scenesHeard: ['t1-s1'],
+    skills: { ecoute: '1101', lecture: '', ecriture: '0', parole: '1'.repeat(40) },
   };
 }
 
@@ -47,6 +49,8 @@ describe('emptyProgress', () => {
     expect(p.lastDailyDone).toBeNull();
     expect(p.seenIntros).toEqual([]);
     expect(p.dialoguesDone).toEqual([]);
+    expect(p.scenesHeard).toEqual([]);
+    expect(p.skills).toEqual({ ecoute: '', lecture: '', ecriture: '', parole: '' });
   });
 });
 
@@ -99,7 +103,7 @@ describe('repair', () => {
     const raw = {
       ...sample(),
       items: {
-        ok: { level: 3, due: '2026-12-05', known: false },
+        ok: { level: 3, due: '2026-12-05', known: false, misses: 0, last: null },
         niveau: { level: 9, due: '2026-12-05', known: false },
         sansDue: { level: 2, known: false },
         dueFausse: { level: 2, due: '2026-13-45', known: false },
@@ -115,7 +119,7 @@ describe('repair', () => {
       ...sample(),
       items: { x: { level: 2, due: '2026-12-05', known: true } },
     };
-    expect(repair(raw).items.x).toEqual({ level: 2, due: '2026-12-05', known: false });
+    expect(repair(raw).items.x).toEqual({ level: 2, due: '2026-12-05', known: false, misses: 0, last: null });
   });
 
   it('garde un niveau 5 avec known à false ou à true', () => {
@@ -200,8 +204,96 @@ describe('repair', () => {
       settings: 'x',
       seenIntros: 1,
       dialoguesDone: {},
+      scenesHeard: 'x',
+      skills: [],
     });
     expect(p).toEqual(emptyProgress());
+  });
+
+  it('erreurs en cours : un entier positif ou nul, sinon 0 ; dernier exercice : un type connu, sinon rien', () => {
+    const at = (misses: unknown, last: unknown) =>
+      repair({ ...sample(), items: { x: { level: 2, due: '2026-12-05', known: false, misses, last } } }).items.x;
+    expect(at(4, 'build')).toEqual({ level: 2, due: '2026-12-05', known: false, misses: 4, last: 'build' });
+    for (const misses of [-1, 1.5, '2', null, undefined, Number.NaN, Infinity]) expect(at(misses, 'gap').misses).toBe(0);
+    for (const last of ['inconnu', 3, undefined, {}]) expect(at(1, last).last).toBeNull();
+    for (const last of ['scene', 'hear', 'reply', 'speak', 'memory']) expect(at(1, last).last).toBe(last);
+  });
+
+  it('scènes écoutées : des textes sans doublon, complétées par la scène de chaque leçon faite', () => {
+    const raw = { ...sample(), lessonsDone: ['t1-l1', 't1-l3', 'inconnue'], scenesHeard: ['x', 'x', 4, 't1-s1'] };
+    expect(repair(raw).scenesHeard).toEqual(['x', 't1-s1', 't1-d1']);
+    expect(repair({ ...sample(), lessonsDone: ['t1-l2'], scenesHeard: undefined }).scenesHeard).toEqual(['t1-s2']);
+  });
+
+  it('historiques de compétence : une suite de 1 et de 0 d’au plus 40, sinon vide ; toujours les quatre', () => {
+    const raw = {
+      ...sample(),
+      skills: { ecoute: '10a1', lecture: '1'.repeat(41), ecriture: 7, autre: '11' },
+    };
+    expect(repair(raw).skills).toEqual({ ecoute: '', lecture: '', ecriture: '', parole: '' });
+    const ok = { ...sample(), skills: { ecoute: '0'.repeat(40), lecture: '1', ecriture: '', parole: '010' } };
+    expect(repair(ok).skills).toEqual(ok.skills);
+  });
+});
+
+describe('les sauvegardes des trois versions d’essai', () => {
+  /** Une sauvegarde de la première version d'essai : ni thème, ni écrans vus, ni conversations faites. */
+  const v001 = {
+    version: 1,
+    items: {
+      't1-l1-hello': { level: 3, due: '2026-11-20', known: false },
+      't1-l1-goodbye': { level: 5, due: '2026-12-20', known: true },
+      't1-l2-thank-you': { level: 1, due: '2026-11-15', known: false },
+    },
+    lessonsDone: ['t1-l1'],
+    daysVisited: ['2026-11-10', '2026-11-12'],
+    lastDailyDone: '2026-11-12',
+    settings: { textSize: 'tres-grand', slowVoice: true, speakCards: false },
+  };
+  /** Les versions suivantes : thème, écrans vus et conversations faites en plus. */
+  const v020 = {
+    ...v001,
+    lessonsDone: ['t1-l1', 't1-l2', 't1-l3'],
+    settings: { textSize: 'normal', slowVoice: false, speakCards: true, theme: 'nuit' },
+    seenIntros: ['truefalse', 'gap'],
+    dialoguesDone: [],
+  };
+  const v021 = { ...v020, seenIntros: ['truefalse', 'gap', 'match', 'dialogue'], dialoguesDone: ['t1-d1'] };
+
+  const fresh = (raw: typeof v001) =>
+    Object.fromEntries(Object.entries(raw.items).map(([id, s]) => [id, { ...s, misses: 0, last: null }]));
+  const noSkills = { ecoute: '', lecture: '', ecriture: '', parole: '' };
+
+  it('version 0.0.1 : rien de perdu, le reste complété', () => {
+    expect(repair(JSON.parse(JSON.stringify(v001)))).toEqual({
+      ...v001,
+      items: fresh(v001),
+      settings: { ...v001.settings, theme: 'jour' },
+      seenIntros: [],
+      dialoguesDone: [],
+      scenesHeard: ['t1-s1'],
+      skills: noSkills,
+    });
+  });
+
+  it('versions 0.2.0 et 0.2.1 : rien de perdu, la scène de chaque leçon faite comptée comme écoutée', () => {
+    for (const raw of [v020, v021]) {
+      expect(repair(JSON.parse(JSON.stringify(raw)))).toEqual({
+        ...raw,
+        items: fresh(raw),
+        scenesHeard: ['t1-s1', 't1-s2', 't1-d1'],
+        skills: noSkills,
+      });
+    }
+  });
+
+  it('une sauvegarde réparée se relit à l’identique', async () => {
+    for (const raw of [v001, v020, v021]) {
+      const once = repair(JSON.parse(JSON.stringify(raw)));
+      const store = fakeStore();
+      await saveProgress(store, once);
+      expect(await loadProgress(store)).toEqual(once);
+    }
   });
 });
 

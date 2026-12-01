@@ -22,9 +22,15 @@ const REQUEUED: ReadonlySet<CardType> = new Set<CardType>([
   'truefalse',
   'gap',
   'spell',
+  'hear',
+  'build',
+  'reply',
 ]);
-/** Les cartes toujours enregistrées comme réussies : découvrir, et les jeux, où tâtonner fait partie du jeu. */
-const ALWAYS_RIGHT: ReadonlySet<CardType> = new Set<CardType>(['discover', 'match', 'memory']);
+/**
+ * Les cartes toujours enregistrées comme réussies : découvrir et écouter la scène, où il n'y a rien à trouver, et
+ * les jeux, où tâtonner fait partie du jeu.
+ */
+const ALWAYS_RIGHT: ReadonlySet<CardType> = new Set<CardType>(['discover', 'scene', 'match', 'memory']);
 
 export function startRunner(plan: SessionPlan): RunnerState {
   const empty = plan.cards.length === 0;

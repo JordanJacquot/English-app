@@ -1,5 +1,8 @@
 import type { Item } from '../content/types';
 import { THEMES, allLessons, lessonOf, tokens } from '../content';
+import { PATTERNS, sentence } from '../content/patterns';
+import type { Pattern } from '../content/patterns/types';
+import type { Dialogue } from '../content/dialogues/types';
 import { shuffle, type Rng } from './choices';
 import type { Progress } from './progress';
 import type { Card, CardType } from './session';
@@ -9,12 +12,6 @@ export const UNSCORED: readonly CardType[] = ['discover', 'speak', 'match', 'mem
 
 /** Les exercices présentés par un court écran « Nouveau jeu » la première fois. */
 export const INTRO_TYPES: readonly string[] = ['truefalse', 'gap', 'spell', 'match', 'memory', 'dialogue'];
-
-/**
- * Les nouveaux types de carte que les séances peuvent produire. Un type n'y entre que quand son écran existe ;
- * tant qu'il n'y est pas, la séance garde la carte d'avant.
- */
-export const ENABLED_TYPES: readonly CardType[] = ['truefalse', 'gap', 'spell', 'match', 'memory'];
 
 export const MATCH_PAIRS = 5,
   MEMORY_PAIRS = 4,
@@ -295,4 +292,132 @@ export function gameCard(
     }
   }
   return null;
+}
+
+/** Le nombre de morceaux qu'un modèle doit avoir pour comprendre à l'oreille : la bonne phrase et deux autres. */
+const HEAR_MIN_FILLERS = 3;
+
+/** Le nombre d'étiquettes en trop de fabriquer la phrase. */
+const BUILD_EXTRAS = 2;
+
+/** Un élément fabriqué pour une carte, absent du programme : il ne reçoit jamais de niveau. */
+function madeItem(id: string, en: string, fr: string): Item {
+  return { id, en, fr, say: '', kind: 'phrase' };
+}
+
+/** La carte d'une phrase du modèle : le morceau au rang `index`, la phrase entière en `sentence` et en élément. */
+function patternCard(type: CardType, p: Pattern, index: number, choices: string[]): Card {
+  const s = sentence(p, p.fillers[index]);
+  return { type, item: madeItem(`${p.id}#${index}`, s.en, s.fr), choices, sentence: s };
+}
+
+/**
+ * Comprendre à l'oreille : une phrase du modèle, tirée au hasard ; `choices`, son français et celui de deux autres
+ * morceaux du même modèle (3 français différents), mélangés.
+ */
+export function hearCard(p: Pattern, rng: Rng): Card {
+  if (p.fillers.length < HEAR_MIN_FILLERS) throw new Error(`Modèle trop court : ${p.id}`);
+  const index = Math.floor(rng() * p.fillers.length);
+  const right = sentence(p, p.fillers[index]).fr;
+  const taken = new Set([norm(right)]);
+  const wrong: string[] = [];
+  const others = p.fillers.filter((_, j) => j !== index);
+  for (const f of shuffle(others, rng)) {
+    if (wrong.length === HEAR_MIN_FILLERS - 1) break;
+    const fr = sentence(p, f).fr;
+    if (taken.has(norm(fr))) continue;
+    taken.add(norm(fr));
+    wrong.push(fr);
+  }
+  if (wrong.length < HEAR_MIN_FILLERS - 1) throw new Error(`Modèle sans assez de phrases différentes : ${p.id}`);
+  return patternCard('hear', p, index, shuffle([right, ...wrong], rng));
+}
+
+/** Les mots d'une phrase comparés sans casse, la ponctuation finale de la phrase ôtée. */
+const sentenceKey = (words: readonly string[]): string =>
+  words
+    .join(' ')
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+$/u, '');
+
+/** Les étiquettes attendues de fabriquer la phrase, dans l'ordre : les mots de la phrase anglaise. */
+export function buildTarget(card: Card): string[] {
+  return (card.sentence?.en ?? '').split(' ').filter((w) => w !== '');
+}
+
+/**
+ * Fabriquer la phrase : une phrase du modèle, tirée au hasard ; `choices`, ses mots (la ponctuation reste collée
+ * au mot) et 2 mots en trop, mélangés. Les mots en trop sont absents de la phrase : d'abord des mots des autres
+ * morceaux du même modèle, puis, s'il en manque, des mots seuls de la leçon du modèle.
+ */
+export function buildCard(p: Pattern, rng: Rng): Card {
+  const index = Math.floor(rng() * p.fillers.length);
+  const target = sentence(p, p.fillers[index]).en.split(' ');
+  const taken = new Set(target.map((w) => norm(bare(w))));
+  const fromPattern = p.fillers.filter((_, j) => j !== index).flatMap((f) => f.en.split(' ').map(bare));
+  const fromLesson = (allLessons().find((l) => l.id === p.lessonId)?.items ?? [])
+    .map((i) => bare(i.en))
+    .filter((w) => !w.includes(' '));
+  const extras: string[] = [];
+  for (const pool of [fromPattern, fromLesson]) {
+    for (const word of shuffle(pool, rng)) {
+      if (extras.length === BUILD_EXTRAS) break;
+      if (word === '' || taken.has(norm(word))) continue;
+      taken.add(norm(word));
+      extras.push(word);
+    }
+  }
+  if (extras.length < BUILD_EXTRAS) throw new Error(`Pas assez de mots en trop : ${p.id}`);
+  return patternCard('build', p, index, shuffle([...target, ...extras], rng));
+}
+
+/**
+ * Vrai si les étiquettes choisies forment la phrase attendue, sans compter la casse ni la ponctuation finale. La
+ * phrase d'un autre morceau du même modèle n'est jamais juste : le français montré est celui d'un seul morceau.
+ */
+export function isBuildRight(card: Card, chosen: string[]): boolean {
+  const key = sentenceKey(chosen);
+  if (key !== sentenceKey(buildTarget(card))) return false;
+  const [patternId, rank] = card.item.id.split('#');
+  const p = PATTERNS.find((x) => x.id === patternId);
+  if (p === undefined) return true;
+  return !p.fillers.some((f, j) => j !== Number(rank) && sentenceKey(sentence(p, f).en.split(' ')) === key);
+}
+
+/** Les rangs des répliques à dire qu'on peut proposer dans répondre : celles qui suivent une réplique de l'autre. */
+export function replyTurns(d: Dialogue): number[] {
+  const out: number[] = [];
+  d.turns.forEach((t, k) => {
+    if (t.who === 'you' && t.wrong !== undefined && k > 0 && d.turns[k - 1].who === 'other') out.push(k);
+  });
+  return out;
+}
+
+/**
+ * Répondre : la réplique de l'autre personne en `sentence`, et en `choices` la bonne réplique du tour `turn` et ses
+ * deux mauvaises, mélangées. `turn` doit être un rang de `replyTurns(d)`.
+ */
+export function replyCard(d: Dialogue, turn: number, rng: Rng): Card {
+  if (!replyTurns(d).includes(turn)) throw new Error(`Réplique impossible : ${d.id} ${turn}`);
+  const t = d.turns[turn];
+  const before = d.turns[turn - 1];
+  return {
+    type: 'reply',
+    item: madeItem(`${d.id}#${turn}`, t.en, t.fr),
+    choices: shuffle([t.en, ...(t.wrong ?? [])], rng),
+    sentence: { en: before.en, fr: before.fr },
+    dialogueId: d.id,
+    turn,
+  };
+}
+
+/** La bonne réplique d'une carte répondre. */
+export function replyRight(card: Card): string {
+  return card.item.en;
+}
+
+/** Écouter la scène, sans choix : l'élément fabriqué porte l'identifiant et le titre de la scène. */
+export function sceneCard(d: Dialogue): Card {
+  return { type: 'scene', item: madeItem(d.id, d.title, d.title), choices: [], dialogueId: d.id };
 }

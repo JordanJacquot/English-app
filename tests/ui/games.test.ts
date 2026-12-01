@@ -59,7 +59,7 @@ const memoryCard = (group: Item[] = MEMORY_GROUP): Card => ({ type: 'memory', it
 const trueCard = (it: Item): Card => ({ type: 'truefalse', item: it, choices: [it.fr] });
 
 const ALL_SEEN = ['truefalse', 'gap', 'spell', 'match', 'memory'];
-const dueState = (level: ItemState['level']): ItemState => ({ level, due: TODAY, known: false });
+const dueState = (level: ItemState['level']): ItemState => ({ level, due: TODAY, known: false, misses: 0, last: null });
 
 function learned(items: Item[], seenIntros: string[] = ALL_SEEN): Progress {
   const p = emptyProgress();

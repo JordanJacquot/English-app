@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ENABLED_TYPES,
   INTRO_TYPES,
   MATCH_PAIRS,
   MATCH_UNLOCK,
@@ -9,12 +8,20 @@ import {
   CONFUSABLE,
   PROPER_NAMES,
   UNSCORED,
+  buildCard,
+  buildTarget,
   canSpell,
   gameCard,
   gapAnswer,
   gapCandidates,
   gapCard,
+  hearCard,
+  isBuildRight,
   isTrueFalseRight,
+  replyCard,
+  replyRight,
+  replyTurns,
+  sceneCard,
   spellCard,
   spellTarget,
   trueFalseCard,
@@ -22,6 +29,9 @@ import {
 import { allLessons, lessonOf, tokens } from '../../src/content';
 import type { Item } from '../../src/content/types';
 import { emptyProgress, type Progress } from '../../src/core/progress';
+import { PATTERNS, sentence } from '../../src/content/patterns';
+import type { Pattern } from '../../src/content/patterns/types';
+import { DIALOGUES } from '../../src/content/dialogues';
 import { seeded } from '../helpers/rng';
 
 const lessons = allLessons();
@@ -51,7 +61,7 @@ const fake = (en: string, kind: Item['kind'] = 'phrase'): Item => ({ id: `faux-$
 /** Une progression où les éléments donnés sont appris. */
 function learning(items: Item[]): Progress {
   const p = emptyProgress();
-  for (const item of items) p.items[item.id] = { level: 2, due: '2026-12-05', known: false };
+  for (const item of items) p.items[item.id] = { level: 2, due: '2026-12-05', known: false, misses: 0, last: null };
   return p;
 }
 
@@ -60,10 +70,6 @@ describe('constantes', () => {
     expect([...UNSCORED].sort()).toEqual(['discover', 'match', 'memory', 'speak']);
     expect([...INTRO_TYPES].sort()).toEqual(['dialogue', 'gap', 'match', 'memory', 'spell', 'truefalse']);
     expect([MATCH_PAIRS, MEMORY_PAIRS, MATCH_UNLOCK, MEMORY_UNLOCK]).toEqual([5, 4, 12, 8]);
-  });
-
-  it('ouverts : les trois cartes notées et les deux jeux, dont les écrans sont faits', () => {
-    expect(ENABLED_TYPES).toEqual(['truefalse', 'gap', 'spell', 'match', 'memory']);
   });
 });
 
@@ -433,5 +439,178 @@ describe('jeu du jour', () => {
     const long: Item = { id: 'long', en: 'Supercalifragilistic', fr: 'Mot', say: 'x', kind: 'word' };
     const p = learning(words.slice(0, 30));
     for (const seed of SEEDS) expect(gameCard(p, [long], 1, seeded(seed))!.group).not.toContain(long);
+  });
+});
+
+/** Les mots comparés sans casse ni ponctuation autour. */
+const bareKey = (w: string): string => norm(w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''));
+const programIds = new Set(program.map((i) => i.id));
+
+describe('comprendre à l’oreille', () => {
+  it('pour chaque modèle : une phrase du modèle, et 3 français distincts dont le bon, tirés du même modèle', () => {
+    for (const p of PATTERNS) {
+      const picked = new Set<number>();
+      for (const seed of SEEDS) {
+        const card = hearCard(p, seeded(seed));
+        expect(card.type).toBe('hear');
+        const [pid, rank] = card.item.id.split('#');
+        expect(pid).toBe(p.id);
+        const i = Number(rank);
+        picked.add(i);
+        const s = sentence(p, p.fillers[i]);
+        expect(card.sentence).toEqual(s);
+        expect(card.item).toEqual({ id: `${p.id}#${i}`, en: s.en, fr: s.fr, say: '', kind: 'phrase' });
+        expect(programIds.has(card.item.id)).toBe(false);
+        expect(card.choices).toHaveLength(3);
+        expect(new Set(card.choices.map(norm)).size).toBe(3);
+        expect(card.choices).toContain(s.fr);
+        const frOfPattern = p.fillers.map((f) => sentence(p, f).fr);
+        for (const c of card.choices) expect(frOfPattern).toContain(c);
+      }
+      expect(picked.size, p.id).toBeGreaterThan(1);
+    }
+  });
+
+  it('un modèle de moins de 3 morceaux est refusé', () => {
+    const p: Pattern = { ...PATTERNS[0], fillers: PATTERNS[0].fillers.slice(0, 2) };
+    expect(() => hearCard(p, seeded(1))).toThrow();
+  });
+});
+
+describe('fabriquer la phrase', () => {
+  /** Vrai si les étiquettes permettent d'écrire `en` (sans casse, ponctuation finale libre). */
+  function formable(tiles: string[], en: string): boolean {
+    const words = en.split(' ');
+    const left = tiles.map((t) => t.toLowerCase());
+    return words.every((w, k) => {
+      const last = k === words.length - 1;
+      const strip = (t: string): string => t.replace(/[^\p{L}\p{N}]+$/u, '');
+      const at = left.findIndex((t) => (last ? strip(t) === strip(w.toLowerCase()) : t === w.toLowerCase()));
+      if (at < 0) return false;
+      left.splice(at, 1);
+      return true;
+    });
+  }
+
+  it('pour chaque modèle : toutes les étiquettes attendues plus 2 en trop, venues du modèle ou de la leçon', () => {
+    for (const p of PATTERNS) {
+      const lesson = lessons.find((l) => l.id === p.lessonId)!;
+      for (const seed of SEEDS) {
+        const card = buildCard(p, seeded(seed));
+        expect(card.type).toBe('build');
+        const i = Number(card.item.id.split('#')[1]);
+        expect(card.item.id).toBe(`${p.id}#${i}`);
+        const s = sentence(p, p.fillers[i]);
+        expect(card.sentence).toEqual(s);
+        expect(card.item).toEqual({ id: `${p.id}#${i}`, en: s.en, fr: s.fr, say: '', kind: 'phrase' });
+        const target = buildTarget(card);
+        expect(target).toEqual(s.en.split(' '));
+        expect(card.choices).toHaveLength(target.length + 2);
+
+        // Les étiquettes attendues sont toutes là : la phrase se fabrique toujours.
+        const extras = [...card.choices];
+        for (const w of target) {
+          expect(extras.indexOf(w), `${p.id} ${w}`).toBeGreaterThanOrEqual(0);
+          extras.splice(extras.indexOf(w), 1);
+        }
+        expect(extras).toHaveLength(2);
+        expect(isBuildRight(card, target)).toBe(true);
+
+        // Les 2 en trop : absentes de la phrase, différentes entre elles, d'un autre morceau ou un mot de la leçon.
+        const inTarget = new Set(target.map(bareKey));
+        const allowed = new Set([
+          ...p.fillers.filter((_, j) => j !== i).flatMap((f) => f.en.split(' ').map(bareKey)),
+          ...lesson.items.filter((it) => !it.en.trim().includes(' ')).map((it) => bareKey(it.en)),
+        ]);
+        expect(new Set(extras.map(bareKey)).size).toBe(2);
+        for (const e of extras) {
+          expect(inTarget.has(bareKey(e)), `${p.id} ${e}`).toBe(false);
+          expect(allowed.has(bareKey(e)), `${p.id} ${e}`).toBe(true);
+        }
+
+        // Aucune autre phrase de même sens ne se fabrique avec les étiquettes proposées.
+        for (const [j, f] of p.fillers.entries()) {
+          if (j === i) continue;
+          const other = sentence(p, f);
+          if (norm(other.fr) === norm(s.fr)) expect(formable(card.choices, other.en), `${p.id} ${other.en}`).toBe(false);
+          // Et la phrase d'un autre morceau n'est jamais acceptée.
+          expect(isBuildRight(card, other.en.split(' '))).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('accepte sans casse ni ponctuation finale, refuse un autre ordre ou une étiquette en trop', () => {
+    const p = PATTERNS.find((x) => x.en.split(' ').length >= 3)!;
+    const card = buildCard(p, seeded(2));
+    const target = buildTarget(card);
+    expect(isBuildRight(card, target.map((w) => w.toUpperCase()))).toBe(true);
+    const noFinal = [...target.slice(0, -1), target.at(-1)!.replace(/[^\p{L}\p{N}]+$/u, '')];
+    expect(isBuildRight(card, noFinal)).toBe(true);
+    expect(isBuildRight(card, [...target].reverse())).toBe(false);
+    expect(isBuildRight(card, target.slice(0, -1))).toBe(false);
+    const extra = card.choices.find((c) => !target.includes(c))!;
+    expect(isBuildRight(card, [...target, extra])).toBe(false);
+    expect(isBuildRight(card, [])).toBe(false);
+  });
+});
+
+describe('répondre', () => {
+  it('les tours permis : une réplique à dire juste après une réplique de l’autre personne', () => {
+    let total = 0;
+    for (const d of DIALOGUES) {
+      const turns = replyTurns(d);
+      total += turns.length;
+      d.turns.forEach((t, k) => {
+        const ok = t.who === 'you' && k > 0 && d.turns[k - 1].who === 'other';
+        expect(turns.includes(k), `${d.id} ${k}`).toBe(ok);
+      });
+    }
+    expect(total).toBeGreaterThan(0);
+  });
+
+  it('pour chaque tour permis de chaque scène : la réplique de l’autre, et les 3 répliques mélangées', () => {
+    for (const d of DIALOGUES) {
+      for (const turn of replyTurns(d)) {
+        const t = d.turns[turn];
+        const before = d.turns[turn - 1];
+        const orders = new Set<string>();
+        for (const seed of SEEDS) {
+          const card = replyCard(d, turn, seeded(seed));
+          expect(card.type).toBe('reply');
+          expect(card.item).toEqual({ id: `${d.id}#${turn}`, en: t.en, fr: t.fr, say: '', kind: 'phrase' });
+          expect(programIds.has(card.item.id)).toBe(false);
+          expect(card.sentence).toEqual({ en: before.en, fr: before.fr });
+          expect(card.dialogueId).toBe(d.id);
+          expect(card.turn).toBe(turn);
+          expect([...card.choices].sort()).toEqual([t.en, ...t.wrong!].sort());
+          expect(new Set(card.choices.map(norm)).size).toBe(3);
+          expect(replyRight(card)).toBe(t.en);
+          orders.add(card.choices.join('|'));
+        }
+        expect(orders.size, `${d.id} ${turn}`).toBeGreaterThan(1);
+      }
+    }
+  });
+
+  it('un tour qui n’est pas permis est refusé', () => {
+    const d = DIALOGUES[0];
+    const otherTurn = d.turns.findIndex((t) => t.who === 'other');
+    for (const turn of [otherTurn, -1, d.turns.length, 1.5]) expect(() => replyCard(d, turn, seeded(1))).toThrow();
+  });
+});
+
+describe('écouter la scène', () => {
+  it('pour chaque scène : son identifiant et son titre, sans choix', () => {
+    for (const d of DIALOGUES) {
+      const card = sceneCard(d);
+      expect(card).toEqual({
+        type: 'scene',
+        item: { id: d.id, en: d.title, fr: d.title, say: '', kind: 'phrase' },
+        choices: [],
+        dialogueId: d.id,
+      });
+      expect(programIds.has(card.item.id)).toBe(false);
+    }
   });
 });

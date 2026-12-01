@@ -51,7 +51,7 @@ const HOW = item('t1-l1-how-are-you');
 const I_AM_FINE = item('t1-l1-i-am-fine');
 const GOOD_NIGHT = item('t1-l1-good-night');
 
-const dueState = (level: ItemState['level']): ItemState => ({ level, due: TODAY, known: false });
+const dueState = (level: ItemState['level']): ItemState => ({ level, due: TODAY, known: false, misses: 0, last: null });
 
 function learned(items: Item[], level: ItemState['level'] = 3): Progress {
   const p = emptyProgress();

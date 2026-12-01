@@ -44,7 +44,7 @@ const lessons = allLessons();
 function doneProgress(done: Lesson[], level: 1 | 2 | 3 = 1): Progress {
   const p = emptyProgress();
   p.lessonsDone = done.map((l) => l.id);
-  for (const l of done) for (const it of l.items) p.items[it.id] = { level, due: '2026-12-10', known: false };
+  for (const l of done) for (const it of l.items) p.items[it.id] = { level, due: '2026-12-10', known: false, misses: 0, last: null };
   return p;
 }
 
@@ -260,7 +260,7 @@ describe('aller plus loin', () => {
 
   it("une leçon dont certains mots sont vus mais qui n'est ni faite ni en cours reste à venir, sans bouton", async () => {
     const p = emptyProgress();
-    p.items[lessons[2].items[0].id] = { level: 1, due: '2026-12-10', known: false };
+    p.items[lessons[2].items[0].id] = { level: 1, due: '2026-12-10', known: false, misses: 0, last: null };
     await open(p);
     expect(rowButtons(lessons[2])).toEqual([]);
     expect(row(lessons[2]).dataset.etat).toBe('a-venir');

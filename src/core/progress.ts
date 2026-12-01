@@ -1,4 +1,7 @@
+import { sceneOf } from '../content/dialogues';
 import type { Day } from './dates';
+import { CARD_TYPES, type CardType } from './session';
+import { SKILLS, SKILL_WINDOW, type Skill } from './skills';
 import type { ItemState } from './srs';
 
 export interface Settings {
@@ -22,6 +25,10 @@ export interface Progress {
   seenIntros: string[];
   /** Identifiants des petites conversations faites, sans doublon. */
   dialoguesDone: string[];
+  /** Identifiants des scènes écoutées en entier, sans doublon. */
+  scenesHeard: string[];
+  /** Par compétence, les derniers essais (« 1 » réussi, « 0 » raté), du plus ancien au plus récent, au plus 40. */
+  skills: Record<Skill, string>;
 }
 
 export interface KeyValueStore {
@@ -31,6 +38,10 @@ export interface KeyValueStore {
 
 const KEY = 'progress-v1';
 const TEXT_SIZES: readonly Settings['textSize'][] = ['normal', 'grand', 'tres-grand'];
+
+function emptySkills(): Record<Skill, string> {
+  return { ecoute: '', lecture: '', ecriture: '', parole: '' };
+}
 
 function defaultSettings(): Settings {
   return { textSize: 'grand', slowVoice: false, speakCards: true, theme: 'jour' };
@@ -46,6 +57,8 @@ export function emptyProgress(): Progress {
     settings: defaultSettings(),
     seenIntros: [],
     dialoguesDone: [],
+    scenesHeard: [],
+    skills: emptySkills(),
   };
 }
 
@@ -65,10 +78,16 @@ function isDay(v: unknown): v is Day {
 
 function repairItem(v: unknown): ItemState | null {
   if (!isRecord(v)) return null;
-  const { level, due, known } = v;
+  const { level, due, known, misses, last } = v;
   if (typeof level !== 'number' || !Number.isInteger(level) || level < 1 || level > 5) return null;
   if (!isDay(due)) return null;
-  return { level: level as ItemState['level'], due, known: level === 5 && known === true };
+  return {
+    level: level as ItemState['level'],
+    due,
+    known: level === 5 && known === true,
+    misses: typeof misses === 'number' && Number.isInteger(misses) && misses >= 0 ? misses : 0,
+    last: CARD_TYPES.includes(last as CardType) ? (last as CardType) : null,
+  };
 }
 
 function uniqueStrings(v: unknown, keep: (s: unknown) => boolean): string[] {
@@ -86,7 +105,22 @@ function repairSettings(v: unknown): Settings {
   return out;
 }
 
-/** Garde ce qui est valide, répare le reste. Ne lève jamais d'exception. */
+/** Les quatre historiques de compétence : une suite de « 1 » et de « 0 » d'au plus SKILL_WINDOW, sinon vide. */
+function repairSkills(v: unknown): Record<Skill, string> {
+  const out = emptySkills();
+  if (!isRecord(v)) return out;
+  const valid = new RegExp(`^[01]{0,${SKILL_WINDOW}}$`);
+  for (const skill of SKILLS) {
+    const h = v[skill];
+    if (typeof h === 'string' && valid.test(h)) out[skill] = h;
+  }
+  return out;
+}
+
+/**
+ * Garde ce qui est valide, répare le reste. Ne lève jamais d'exception. La scène d'une leçon déjà faite compte comme
+ * écoutée : une ancienne sauvegarde ne se la voit pas imposer après coup.
+ */
 export function repair(raw: unknown): Progress {
   if (!isRecord(raw)) return emptyProgress();
   const items: Record<string, ItemState> = {};
@@ -96,15 +130,23 @@ export function repair(raw: unknown): Progress {
       if (item) items[id] = item;
     }
   }
+  const lessonsDone = uniqueStrings(raw.lessonsDone, () => true);
+  const scenesHeard = uniqueStrings(raw.scenesHeard, () => true);
+  for (const lessonId of lessonsDone) {
+    const scene = sceneOf(lessonId);
+    if (scene && !scenesHeard.includes(scene.id)) scenesHeard.push(scene.id);
+  }
   return {
     version: 1,
     items,
-    lessonsDone: uniqueStrings(raw.lessonsDone, () => true),
+    lessonsDone,
     daysVisited: uniqueStrings(raw.daysVisited, isDay),
     lastDailyDone: isDay(raw.lastDailyDone) ? raw.lastDailyDone : null,
     settings: repairSettings(raw.settings),
     seenIntros: uniqueStrings(raw.seenIntros, () => true),
     dialoguesDone: uniqueStrings(raw.dialoguesDone, () => true),
+    scenesHeard,
+    skills: repairSkills(raw.skills),
   };
 }
 

@@ -6,7 +6,7 @@ import { emptyProgress, loadProgress, saveProgress, type Progress } from '../../
 import { planDaily, planLesson, type SessionPlan } from '../../src/core/session';
 import { allLessons, findItem } from '../../src/content';
 import type { Item, Lesson } from '../../src/content/types';
-import { DIALOGUES, findDialogue } from '../../src/content/dialogues';
+import { DIALOGUES, findDialogue, sceneOf } from '../../src/content/dialogues';
 import type { Dialogue } from '../../src/content/dialogues/types';
 import { fitOneLine, NEXT_TURN_DELAY, SPEECH_MAX } from '../../src/ui/screens/dialogue';
 import { fr } from '../../src/ui/dom';
@@ -289,7 +289,9 @@ describe('petite conversation : écran', () => {
     const lessons = allLessons();
     const p = seen(emptyProgress());
     p.lessonsDone = [lessons[0].id];
-    for (const it of lessons[0].items) p.items[it.id] = { level: 2, due: '2026-12-05', known: false };
+    // Une leçon faite a sa scène comptée comme écoutée, comme le fait la relecture d'une sauvegarde.
+    p.scenesHeard = [sceneOf(lessons[0].id)!.id];
+    for (const it of lessons[0].items) p.items[it.id] = { level: 2, due: '2026-12-05', known: false, misses: 0, last: null };
     p.daysVisited = ['2026-11-30'];
     await open(D1.id, p);
     await playRight(D1);
@@ -467,7 +469,7 @@ describe('écran de fin : une petite conversation', () => {
     const out = { ...p, items: { ...p.items }, lessonsDone: [...p.lessonsDone] };
     for (const l of done) {
       out.lessonsDone.push(l.id);
-      for (const it of l.items) out.items[it.id] = { level: 1, due: '2026-12-10', known: false };
+      for (const it of l.items) out.items[it.id] = { level: 1, due: '2026-12-10', known: false, misses: 0, last: null };
     }
     return out;
   }
@@ -538,10 +540,10 @@ describe('écran de fin : une petite conversation', () => {
     const p = withLessons(lessons.slice(0, 4));
     const fifth = byId('t1-l5');
     const [last, ...rest] = [...fifth.items].reverse();
-    for (const it of rest) p.items[it.id] = { level: 1, due: '2026-12-10', known: false };
+    for (const it of rest) p.items[it.id] = { level: 1, due: '2026-12-10', known: false, misses: 0, last: null };
     const app = await start(p);
     // L'écran de fin reçoit la progression d'après la séance et les éléments découverts pendant celle-ci.
-    await app.save({ ...app.progress, lessonsDone: [...app.progress.lessonsDone, fifth.id], items: { ...app.progress.items, [last.id]: { level: 1, due: '2026-12-02', known: false } } });
+    await app.save({ ...app.progress, lessonsDone: [...app.progress.lessonsDone, fifth.id], items: { ...app.progress.items, [last.id]: { level: 1, due: '2026-12-02', known: false, misses: 0, last: null } } });
     const plan: SessionPlan = { kind: 'daily', scored: true, lessonId: fifth.id, cards: [{ type: 'discover', item: last, choices: [] }] };
     app.go({ name: 'done', plan, newItems: [last] });
     expect(offer()!.textContent).toContain(fr(findDialogue('t1-d2')!.title));
@@ -688,7 +690,7 @@ describe('écran de fin : séance qui ne finit pas la leçon', () => {
     const p = seen();
     for (const l of lessons.slice(0, 2)) {
       p.lessonsDone.push(l.id);
-      for (const it of l.items) p.items[it.id] = { level: 1, due: '2026-12-10', known: false };
+      for (const it of l.items) p.items[it.id] = { level: 1, due: '2026-12-10', known: false, misses: 0, last: null };
     }
     const app = await startApp(root, { voice, store, rng: seeded(1), now });
     await app.save(p);
