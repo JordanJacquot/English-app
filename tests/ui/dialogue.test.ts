@@ -549,6 +549,19 @@ describe('écran de fin : une petite conversation', () => {
     expect(offer()!.textContent).toContain(fr(findDialogue('t1-d2')!.title));
   });
 
+  it('après une séance en plus (les mots qui résistent), « Continuer » propose la séance du jour', async () => {
+    const app = await start(withLessons(lessons.slice(0, 2)));
+    const hello = findItem('t1-l1-hello') as Item;
+    const plan: SessionPlan = { kind: 'extra', scored: true, lessonId: null, cards: [{ type: 'recognize', item: hello, choices: [] }] };
+    app.go({ name: 'done', plan, newItems: [] });
+    expect(offer()).toBeNull();
+    const go = vi.spyOn(app, 'go').mockImplementation(() => {});
+    button(T.done.continue).click();
+    const screen = go.mock.calls[0][0];
+    expect(screen.name).toBe('session');
+    if (screen.name === 'session') expect(screen.plan.kind).toBe('daily');
+  });
+
   it('une séance sans mot nouveau ne propose rien, même si une conversation attend', async () => {
     const app = await start(withLessons(lessons.slice(0, 3)));
     const hello = findItem('t1-l1-hello') as Item;

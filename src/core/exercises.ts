@@ -51,7 +51,7 @@ function bare(word: string): string {
 
 /**
  * Les noms propres, par famille : ils gardent toujours leur majuscule. Les jours et les mois, `I`, et les pays,
- * villes, nationalités ou langues présents dans le contenu (thèmes et conversations).
+ * villes, nationalités, langues et prénoms présents dans le contenu (thèmes, conversations et phrases modèles).
  */
 export const PROPER_NAMES: Readonly<Record<string, readonly string[]>> = {
   day: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
@@ -70,7 +70,8 @@ export const PROPER_NAMES: Readonly<Record<string, readonly string[]>> = {
     'December',
   ],
   pronoun: ['I'],
-  place: ['France', 'London'],
+  place: ['France', 'London', 'Paris', 'Lyon'],
+  person: ['Anna'],
   nationality: ['French', 'English'],
 };
 
@@ -320,13 +321,22 @@ function patternCard(type: CardType, p: Pattern, index: number, choices: string[
   return { type, item: madeItem(`${p.id}#${index}`, s.en, s.fr), choices, sentence: s };
 }
 
+/** Vrai si le modèle donne une carte comprendre : au moins 3 morceaux, avec au moins 3 phrases françaises différentes. */
+export function canHear(p: Pattern): boolean {
+  return new Set(p.fillers.map((f) => norm(sentence(p, f).fr))).size >= HEAR_MIN_FILLERS;
+}
+
 /**
  * Comprendre à l'oreille : une phrase du modèle, tirée au hasard ; `choices`, son français et celui de deux autres
- * morceaux du même modèle (3 français différents), mélangés.
+ * morceaux du même modèle (3 français différents), mélangés. Le modèle doit vérifier canHear.
  */
 export function hearCard(p: Pattern, rng: Rng): Card {
-  if (p.fillers.length < HEAR_MIN_FILLERS) throw new Error(`Modèle trop court : ${p.id}`);
-  const index = Math.floor(rng() * p.fillers.length);
+  return hearCardAt(p, Math.floor(rng() * p.fillers.length), rng);
+}
+
+/** Comprendre à l'oreille la phrase du morceau au rang `index`, comme hearCard. */
+export function hearCardAt(p: Pattern, index: number, rng: Rng): Card {
+  if (!canHear(p)) throw new Error(`Modèle sans assez de phrases différentes : ${p.id}`);
   const right = sentence(p, p.fillers[index]).fr;
   const taken = new Set([norm(right)]);
   const wrong: string[] = [];
@@ -338,42 +348,81 @@ export function hearCard(p: Pattern, rng: Rng): Card {
     taken.add(norm(fr));
     wrong.push(fr);
   }
-  if (wrong.length < HEAR_MIN_FILLERS - 1) throw new Error(`Modèle sans assez de phrases différentes : ${p.id}`);
   return patternCard('hear', p, index, shuffle([right, ...wrong], rng));
 }
 
-/** Les mots d'une phrase comparés sans casse, la ponctuation finale de la phrase ôtée. */
+/**
+ * Une étiquette de fabriquer la phrase, présentée comme toutes les autres pour que rien ne trahisse le premier ni le
+ * dernier mot : sans la ponctuation qui l'entoure, en minuscules sauf « I » (et I'm, I'd...) et les noms propres
+ * de PROPER_NAMES.
+ */
+export function buildTile(word: string): string {
+  const w = bare(word);
+  if (w === 'I' || w.startsWith("I'") || properFamily(w) !== null) return w;
+  return w.toLowerCase();
+}
+
+/** Les mots d'une phrase comparés comme des étiquettes : sans ponctuation autour, sans casse. */
 const sentenceKey = (words: readonly string[]): string =>
   words
-    .join(' ')
-    .trim()
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+$/u, '');
+    .map((w) => norm(bare(w)))
+    .filter((w) => w !== '')
+    .join(' ');
 
-/** Les étiquettes attendues de fabriquer la phrase, dans l'ordre : les mots de la phrase anglaise. */
+/** Les étiquettes attendues de fabriquer la phrase, dans l'ordre et telles qu'elles sont proposées. */
 export function buildTarget(card: Card): string[] {
-  return (card.sentence?.en ?? '').split(' ').filter((w) => w !== '');
+  return (card.sentence?.en ?? '')
+    .split(' ')
+    .filter((w) => w !== '')
+    .map(buildTile);
+}
+
+/** Les mots en trop possibles, par réserve : les autres morceaux du modèle, puis les mots seuls de sa leçon. */
+function buildPools(p: Pattern, index: number): string[][] {
+  const fromPattern = p.fillers.filter((_, j) => j !== index).flatMap((f) => f.en.split(' ').map(bare));
+  const fromLesson = (allLessons().find((l) => l.id === p.lessonId)?.items ?? [])
+    .map((i) => bare(i.en))
+    .filter((w) => !w.includes(' '));
+  return [fromPattern, fromLesson];
+}
+
+/** Les clés des mots de la phrase du morceau `index`. */
+const sentenceWords = (p: Pattern, index: number): Set<string> =>
+  new Set(
+    sentence(p, p.fillers[index])
+      .en.split(' ')
+      .map((w) => norm(bare(w))),
+  );
+
+/** Vrai si la phrase du morceau `index` a assez de mots en trop possibles pour une carte fabriquer. */
+export function canBuildAt(p: Pattern, index: number): boolean {
+  const taken = sentenceWords(p, index);
+  const extras = new Set(
+    buildPools(p, index)
+      .flat()
+      .map(norm)
+      .filter((w) => w !== '' && !taken.has(w)),
+  );
+  return extras.size >= BUILD_EXTRAS;
 }
 
 /**
- * Fabriquer la phrase : une phrase du modèle, tirée au hasard ; `choices`, ses mots (la ponctuation reste collée
- * au mot) et 2 mots en trop, mélangés. Les mots en trop sont absents de la phrase : d'abord des mots des autres
- * morceaux du même modèle, puis, s'il en manque, des mots seuls de la leçon du modèle.
+ * Fabriquer la phrase : une phrase du modèle, tirée au hasard ; `choices`, ses mots et 2 mots en trop, mélangés,
+ * tous présentés par buildTile. Les mots en trop sont absents de la phrase : d'abord des mots des autres morceaux
+ * du même modèle, puis, s'il en manque, des mots seuls de la leçon du modèle. `sentence` garde la phrase entière,
+ * avec sa majuscule et sa ponctuation.
  */
 export function buildCard(p: Pattern, rng: Rng): Card {
   return buildCardAt(p, Math.floor(rng() * p.fillers.length), rng);
 }
 
-/** Fabriquer la phrase du morceau au rang `index` du modèle, comme buildCard. */
+/** Fabriquer la phrase du morceau au rang `index` du modèle, comme buildCard ; la phrase doit vérifier canBuildAt. */
 export function buildCardAt(p: Pattern, index: number, rng: Rng): Card {
+  if (!canBuildAt(p, index)) throw new Error(`Pas assez de mots en trop : ${p.id}`);
   const target = sentence(p, p.fillers[index]).en.split(' ');
-  const taken = new Set(target.map((w) => norm(bare(w))));
-  const fromPattern = p.fillers.filter((_, j) => j !== index).flatMap((f) => f.en.split(' ').map(bare));
-  const fromLesson = (allLessons().find((l) => l.id === p.lessonId)?.items ?? [])
-    .map((i) => bare(i.en))
-    .filter((w) => !w.includes(' '));
+  const taken = sentenceWords(p, index);
   const extras: string[] = [];
-  for (const pool of [fromPattern, fromLesson]) {
+  for (const pool of buildPools(p, index)) {
     for (const word of shuffle(pool, rng)) {
       if (extras.length === BUILD_EXTRAS) break;
       if (word === '' || taken.has(norm(word))) continue;
@@ -381,13 +430,12 @@ export function buildCardAt(p: Pattern, index: number, rng: Rng): Card {
       extras.push(word);
     }
   }
-  if (extras.length < BUILD_EXTRAS) throw new Error(`Pas assez de mots en trop : ${p.id}`);
-  return patternCard('build', p, index, shuffle([...target, ...extras], rng));
+  return patternCard('build', p, index, shuffle([...target, ...extras].map(buildTile), rng));
 }
 
 /**
- * Vrai si les étiquettes choisies forment la phrase attendue, sans compter la casse ni la ponctuation finale. La
- * phrase d'un autre morceau du même modèle n'est jamais juste : le français montré est celui d'un seul morceau.
+ * Vrai si les étiquettes choisies forment la phrase attendue, sans compter la casse ni la ponctuation. La phrase
+ * d'un autre morceau du même modèle n'est jamais juste : le français montré est celui d'un seul morceau.
  */
 export function isBuildRight(card: Card, chosen: string[]): boolean {
   const key = sentenceKey(chosen);
@@ -397,7 +445,6 @@ export function isBuildRight(card: Card, chosen: string[]): boolean {
   if (p === undefined) return true;
   return !p.fillers.some((f, j) => j !== Number(rank) && sentenceKey(sentence(p, f).en.split(' ')) === key);
 }
-
 /** Les rangs des répliques à dire qu'on peut proposer dans répondre : celles qui suivent une réplique de l'autre. */
 export function replyTurns(d: Dialogue): number[] {
   const out: number[] = [];

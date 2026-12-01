@@ -202,14 +202,15 @@ describe('annonce de la séance du jour', () => {
     const screen = go.mock.calls[0][0];
     if (screen.name !== 'session') throw new Error('pas de séance lancée');
     expect(screen.plan.kind).toBe(preview.kind);
-    // Les nouveautés : les cartes découvrir. Les mots à revoir : ceux de l'échauffement, avant la scène et les
-    // découvertes (toute la séance quand il n'y en a pas), hors cartes dire et jeu.
+    // Les nouveautés : les cartes découvrir. Les mots à revoir : les mots dus qui ont un exercice (en révision
+    // libre, les mots appris tirés au hasard), hors cartes dire et jeu.
     const cards = screen.plan.cards;
     expect(cards.filter((c) => c.type === 'discover').length).toBe(preview.fresh);
-    const lessonStart = cards.findIndex((c) => c.type === 'scene' || c.type === 'discover');
-    const warm = (lessonStart < 0 ? cards : cards.slice(0, lessonStart)).filter(
-      (c) => before.items[c.item.id] !== undefined && !['speak', 'match', 'memory'].includes(c.type),
-    );
+    const warm = cards.filter((c) => {
+      const s = before.items[c.item.id];
+      if (s === undefined || ['speak', 'match', 'memory', 'discover'].includes(c.type)) return false;
+      return screen.plan.kind === 'review' || s.due <= TODAY;
+    });
     expect(new Set(warm.map((c) => c.item.id)).size).toBe(preview.review);
     expect(cards.some((c) => c.type === 'scene')).toBe(preview.scene);
     expect(cards.some((c) => c.type === 'match' || c.type === 'memory')).toBe(preview.game);

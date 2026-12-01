@@ -120,9 +120,9 @@ describe('déroulé', () => {
     }
   });
 
-  it('les nouvelles cartes notées respectent aussi le plafond de 30', () => {
+  it('les nouvelles cartes notées respectent aussi le plafond de 26', () => {
     const types = ['truefalse', 'gap', 'spell'] as const;
-    const cards = Array.from({ length: 24 }, (_, n) => card(n, types[n % 3]));
+    const cards = Array.from({ length: 20 }, (_, n) => card(n, types[n % 3]));
     expect(play(startRunner(plan(cards, 'daily')), () => false).shown).toBe(HARD_CAP);
   });
 
@@ -135,13 +135,13 @@ describe('déroulé', () => {
     }
   });
 
-  it('plafonne à 30 cartes en séance du jour avec 24 cartes toutes ratées', () => {
-    const cards = Array.from({ length: 24 }, (_, n) => card(n, 'recognize'));
+  it('plafonne à 26 cartes en séance du jour avec 20 cartes toutes ratées', () => {
+    const cards = Array.from({ length: 20 }, (_, n) => card(n, 'recognize'));
     const s = play(startRunner(plan(cards, 'daily')), () => false);
-    expect(HARD_CAP).toBe(30);
-    expect(s.shown).toBe(30);
-    expect(s.queue).toHaveLength(30);
-    expect(s.results).toHaveLength(24);
+    expect(HARD_CAP).toBe(26);
+    expect(s.shown).toBe(26);
+    expect(s.queue).toHaveLength(26);
+    expect(s.results).toHaveLength(20);
   });
 
   it('une carte ratée revient avant le jeu final : le jeu reste la dernière carte jouée', () => {
@@ -163,7 +163,7 @@ describe('déroulé', () => {
       const s = play(startRunner(plan(cards, 'daily')), () => false);
       return s.shown - cards.length;
     };
-    for (const n of [24, 25, 26, 27, 28, 29, 30]) {
+    for (const n of [20, 21, 22, 23, 24, 25, 26]) {
       const scored = Array.from({ length: n }, (_, k) => card(k, k % 2 === 0 ? 'recognize' : 'gap'));
       const withGame = [...scored, card(99, 'match')];
       expect(requeued(withGame), `${n} cartes`).toBe(requeued(scored));
@@ -176,9 +176,9 @@ describe('déroulé', () => {
   });
 
   it('plafonne aussi en révision, mais pas en leçon', () => {
-    const cards = Array.from({ length: 24 }, (_, n) => card(n, 'recognize'));
-    expect(play(startRunner(plan(cards, 'review')), () => false).shown).toBe(30);
-    expect(play(startRunner(plan(cards, 'lesson')), () => false).shown).toBe(48);
+    const cards = Array.from({ length: 20 }, (_, n) => card(n, 'recognize'));
+    expect(play(startRunner(plan(cards, 'review')), () => false).shown).toBe(26);
+    expect(play(startRunner(plan(cards, 'lesson')), () => false).shown).toBe(40);
   });
 
   it('skipCard retire la carte courante sans résultat ni remise', () => {
@@ -278,9 +278,9 @@ describe('écouter la scène, comprendre, fabriquer, répondre', () => {
     }
   });
 
-  it('elles respectent le plafond de 30', () => {
+  it('elles respectent le plafond de 26', () => {
     const types = ['hear', 'build', 'reply'] as const;
-    const cards = Array.from({ length: 24 }, (_, n) => card(n, types[n % 3]));
+    const cards = Array.from({ length: 20 }, (_, n) => card(n, types[n % 3]));
     expect(play(startRunner(plan(cards, 'daily')), () => false).shown).toBe(HARD_CAP);
   });
 });

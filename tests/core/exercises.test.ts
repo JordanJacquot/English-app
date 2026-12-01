@@ -11,6 +11,10 @@ import {
   buildCard,
   buildCardAt,
   buildTarget,
+  buildTile,
+  canBuildAt,
+  canHear,
+  hearCardAt,
   canSpell,
   gameCard,
   gapAnswer,
@@ -499,24 +503,71 @@ describe('comprendre à l’oreille', () => {
 
   it('un modèle de moins de 3 morceaux est refusé', () => {
     const p: Pattern = { ...PATTERNS[0], fillers: PATTERNS[0].fillers.slice(0, 2) };
+    expect(canHear(p)).toBe(false);
     expect(() => hearCard(p, seeded(1))).toThrow();
+    for (const x of PATTERNS) expect(canHear(x), x.id).toBe(true);
+  });
+
+  it('hearCardAt donne la phrase du morceau demandé', () => {
+    for (const p of PATTERNS) {
+      p.fillers.forEach((f, i) => {
+        const card = hearCardAt(p, i, seeded(i + 3));
+        expect(card.item.id).toBe(`${p.id}#${i}`);
+        expect(card.sentence).toEqual(sentence(p, f));
+        expect(card.choices).toContain(sentence(p, f).fr);
+      });
+    }
   });
 });
 
 describe('fabriquer la phrase', () => {
-  /** Vrai si les étiquettes permettent d'écrire `en` (sans casse, ponctuation finale libre). */
+  /** Vrai si les étiquettes permettent d'écrire `en` (sans casse ni ponctuation). */
   function formable(tiles: string[], en: string): boolean {
-    const words = en.split(' ');
-    const left = tiles.map((t) => t.toLowerCase());
-    return words.every((w, k) => {
-      const last = k === words.length - 1;
-      const strip = (t: string): string => t.replace(/[^\p{L}\p{N}]+$/u, '');
-      const at = left.findIndex((t) => (last ? strip(t) === strip(w.toLowerCase()) : t === w.toLowerCase()));
+    const left = tiles.map(bareKey);
+    return en.split(' ').every((w) => {
+      const at = left.indexOf(bareKey(w));
       if (at < 0) return false;
       left.splice(at, 1);
       return true;
     });
   }
+
+  /** Une étiquette qui a le droit de garder une majuscule : « I » (et I'm...) ou un nom propre. */
+  const mayBeUpper = (tile: string): boolean =>
+    tile === 'I' || tile.startsWith("I'") || Object.values(PROPER_NAMES).flat().includes(tile);
+
+  it('toutes les étiquettes se présentent pareil : sans ponctuation, en minuscules sauf I et les noms propres', () => {
+    for (const p of PATTERNS) {
+      p.fillers.forEach((f, i) => {
+        for (const seed of SEEDS) {
+          const card = buildCardAt(p, i, seeded(seed));
+          for (const tile of card.choices) {
+            expect(tile, `${p.id} ${tile}`).not.toMatch(/[.,?!;:]/);
+            expect(tile, `${p.id} ${tile}`).toBe(tile.trim());
+            if (tile !== tile.toLowerCase()) expect(mayBeUpper(tile), `${p.id} ${tile}`).toBe(true);
+          }
+          // La phrase entière garde sa majuscule et sa ponctuation ; elle reste constructible avec les étiquettes.
+          expect(card.sentence).toEqual(sentence(p, f));
+          expect(formable(card.choices, card.sentence!.en)).toBe(true);
+          expect(isBuildRight(card, buildTarget(card))).toBe(true);
+        }
+      });
+    }
+    expect(buildTile('Hello,')).toBe('hello');
+    expect(buildTile('you?')).toBe('you');
+    expect(buildTile('I')).toBe('I');
+    expect(buildTile("I'm")).toBe("I'm");
+    expect(buildTile('Monday.')).toBe('Monday');
+    expect(buildTile('Paris,')).toBe('Paris');
+    expect(buildTile("Don't")).toBe("don't");
+  });
+
+  it('canBuildAt dit si une phrase a ses 2 mots en trop ; buildCardAt refuse sinon', () => {
+    for (const p of PATTERNS) p.fillers.forEach((_, i) => expect(canBuildAt(p, i), `${p.id}#${i}`).toBe(true));
+    const lone: Pattern = { id: 'essai-p1', lessonId: 'aucune', en: '{x} here.', fr: '{x} ici.', fillers: [{ en: 'I am', fr: 'Je suis' }] };
+    expect(canBuildAt(lone, 0)).toBe(false);
+    expect(() => buildCardAt(lone, 0, seeded(1))).toThrow();
+  });
 
   it('buildCardAt fabrique la phrase du morceau demandé, chaque morceau de chaque modèle', () => {
     for (const p of PATTERNS) {
@@ -541,7 +592,7 @@ describe('fabriquer la phrase', () => {
         expect(card.sentence).toEqual(s);
         expect(card.item).toEqual({ id: `${p.id}#${i}`, en: s.en, fr: s.fr, say: '', kind: 'phrase' });
         const target = buildTarget(card);
-        expect(target).toEqual(s.en.split(' '));
+        expect(target).toEqual(s.en.split(' ').map(buildTile));
         expect(card.choices).toHaveLength(target.length + 2);
 
         // Les étiquettes attendues sont toutes là : la phrase se fabrique toujours.

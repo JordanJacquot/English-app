@@ -1,7 +1,7 @@
 import { allLessons } from '../content';
 import { findDialogue, sceneOf } from '../content/dialogues';
 import type { Day } from './dates';
-import type { Progress } from './progress';
+import { RECENT_MAX, type Progress } from './progress';
 import { firstSeen, isDue, review, type ItemState } from './srs';
 import { UNSCORED } from './exercises';
 import type { CardResult, CardType, SessionPlan } from './session';
@@ -75,6 +75,14 @@ export function applySession(
   ];
   for (const id of heard) if (!scenesHeard.includes(id)) scenesHeard.push(id);
 
+  // Les phrases et répliques jouées, la plus récente à la fin.
+  let recent = [...base.recent];
+  for (const r of kept) {
+    if (r.type !== 'hear' && r.type !== 'build' && r.type !== 'reply') continue;
+    recent = [...recent.filter((id) => id !== r.itemId), r.itemId];
+  }
+  recent = recent.slice(-RECENT_MAX);
+
   const daysVisited = [...base.daysVisited];
   if (results.length > 0 && !daysVisited.includes(today)) daysVisited.push(today);
 
@@ -83,12 +91,13 @@ export function applySession(
     items,
     lessonsDone,
     daysVisited,
-    // La révision libre du programme fini tient lieu de séance du jour ; une leçon refaite, non.
-    lastDailyDone: finished && plan.kind !== 'lesson' ? today : base.lastDailyDone,
+    // La révision libre du programme fini tient lieu de séance du jour ; une leçon ou une séance en plus, non.
+    lastDailyDone: finished && (plan.kind === 'daily' || plan.kind === 'review') ? today : base.lastDailyDone,
     settings: { ...base.settings },
     seenIntros: [...base.seenIntros],
     dialoguesDone: [...base.dialoguesDone],
     scenesHeard,
     skills,
+    recent,
   };
 }

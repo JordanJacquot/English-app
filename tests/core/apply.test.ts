@@ -466,3 +466,48 @@ describe('ce qui résiste, le dernier exercice, les compétences et les scènes'
     expect(after.scenesHeard).toEqual([scene.item.id]);
   });
 });
+
+describe('les dernières phrases jouées et les séances en plus', () => {
+  const first = allLessons()[0].items[0];
+  const pattern = PATTERNS[0];
+  const dialogue = DIALOGUES[0];
+  const hear = hearCard(pattern, seeded(1));
+  const build = buildCard(pattern, seeded(2));
+  const reply = replyCard(dialogue, replyTurns(dialogue)[0], seeded(3));
+  const plan = (kind: SessionPlan['kind'], cards: Card[]): SessionPlan => ({ kind, scored: true, lessonId: null, cards });
+  const res = (c: Card, correct = true): CardResult => ({ itemId: c.item.id, type: c.type, correct });
+
+  it('comprendre, fabriquer et répondre jouées vont à la fin de recent, sans doublon, réussies ou non', () => {
+    const base = { ...emptyProgress(), recent: [reply.item.id, 'ancien'] };
+    const other: Card = { type: 'recognize', item: first, choices: [] };
+    const out = applySession(base, plan('daily', [hear, build, reply, other]), [res(hear, false), res(build), res(reply), res(other)], today, true);
+    expect(out.recent).toEqual(['ancien', hear.item.id, build.item.id, reply.item.id].filter((x, i, a) => a.indexOf(x) === i));
+    expect(base.recent).toEqual([reply.item.id, 'ancien']);
+  });
+
+  it('au plus 12, les plus récentes gardées ; calculé depuis la base, sans rien compter deux fois', () => {
+    const base = { ...emptyProgress(), recent: Array.from({ length: 12 }, (_, i) => `x#${i}`) };
+    const results = [res(hear), res(build), res(reply)];
+    const p = plan('daily', [hear, build, reply]);
+    const out = applySession(base, p, results, today, true);
+    expect(out.recent).toHaveLength(12);
+    expect(out.recent.slice(-3)).toEqual([hear.item.id, build.item.id, reply.item.id]);
+    expect(applySession(base, p, results, today, true)).toEqual(out);
+    applySession(base, p, results.slice(0, 1), today, false);
+    expect(applySession(base, p, results, today, true)).toEqual(out);
+    expect(repair(JSON.parse(JSON.stringify(out)))).toEqual(out);
+  });
+
+  it('une séance en plus finie ne compte pas comme séance du jour ; la révision libre et le jour, oui', () => {
+    const base = { ...emptyProgress(), lastDailyDone: '2026-11-20' };
+    const cards: Card[] = [{ type: 'recognize', item: first, choices: [] }];
+    for (const [kind, expected] of [
+      ['extra', '2026-11-20'],
+      ['lesson', '2026-11-20'],
+      ['daily', today],
+      ['review', today],
+    ] as const) {
+      expect(applySession(base, plan(kind, cards), [res(cards[0])], today, true).lastDailyDone, kind).toBe(expected);
+    }
+  });
+});

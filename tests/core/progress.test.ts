@@ -38,6 +38,7 @@ function sample(): Progress {
     dialoguesDone: ['t1-d1'],
     scenesHeard: ['t1-s1'],
     skills: { ecoute: '1101', lecture: '', ecriture: '0', parole: '1'.repeat(40) },
+    recent: ['t1-l1-p1#0', 't1-s1#1'],
   };
 }
 
@@ -51,6 +52,17 @@ describe('emptyProgress', () => {
     expect(p.dialoguesDone).toEqual([]);
     expect(p.scenesHeard).toEqual([]);
     expect(p.skills).toEqual({ ecoute: '', lecture: '', ecriture: '', parole: '' });
+    expect(p.recent).toEqual([]);
+  });
+});
+
+describe('les dernières phrases jouées', () => {
+  it('réparées : des textes sans doublon, au plus 12, les plus récents gardés ; vide sinon', () => {
+    expect(repair({}).recent).toEqual([]);
+    expect(repair({ recent: 'x' }).recent).toEqual([]);
+    expect(repair({ recent: ['a', 3, 'b', 'a', null] }).recent).toEqual(['a', 'b']);
+    const many = Array.from({ length: 15 }, (_, i) => `p#${i}`);
+    expect(repair({ recent: many }).recent).toEqual(many.slice(-12));
   });
 });
 
@@ -273,6 +285,7 @@ describe('les sauvegardes des trois versions d’essai', () => {
       dialoguesDone: [],
       scenesHeard: ['t1-s1'],
       skills: noSkills,
+      recent: [],
     });
   });
 
@@ -283,6 +296,7 @@ describe('les sauvegardes des trois versions d’essai', () => {
         items: fresh(raw),
         scenesHeard: ['t1-s1', 't1-s2', 't1-d1'],
         skills: noSkills,
+        recent: [],
       });
     }
   });

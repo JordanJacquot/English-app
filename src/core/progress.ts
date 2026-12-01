@@ -29,7 +29,15 @@ export interface Progress {
   scenesHeard: string[];
   /** Par compétence, les derniers essais (« 1 » réussi, « 0 » raté), du plus ancien au plus récent, au plus 40. */
   skills: Record<Skill, string>;
+  /**
+   * Les identifiants des dernières cartes comprendre, fabriquer et répondre jouées, sans doublon, la plus récente à
+   * la fin, au plus RECENT_MAX : la séance suivante évite ces phrases et répliques quand elle peut.
+   */
+  recent: string[];
 }
+
+/** Le nombre de phrases et répliques retenues dans ecent. */
+export const RECENT_MAX = 12;
 
 export interface KeyValueStore {
   get(key: string): Promise<string | null>;
@@ -59,6 +67,7 @@ export function emptyProgress(): Progress {
     dialoguesDone: [],
     scenesHeard: [],
     skills: emptySkills(),
+    recent: [],
   };
 }
 
@@ -147,6 +156,7 @@ export function repair(raw: unknown): Progress {
     dialoguesDone: uniqueStrings(raw.dialoguesDone, () => true),
     scenesHeard,
     skills: repairSkills(raw.skills),
+    recent: uniqueStrings(raw.recent, () => true).slice(-RECENT_MAX),
   };
 }
 

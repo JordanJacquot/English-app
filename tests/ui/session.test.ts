@@ -11,6 +11,7 @@ import { seeded } from '../helpers/rng';
 import { spellCard } from '../../src/core/exercises';
 import { fr } from '../../src/ui/dom';
 import { AUTO_NEXT_MAX, AUTO_NEXT_MIN, setAutoNextDelays } from '../../src/ui/screens/session';
+import { playSessionToEnd } from '../helpers/play';
 import { T } from '../../src/ui/texts';
 
 const TODAY = '2026-12-01';
@@ -693,48 +694,65 @@ describe('sans voix', () => {
 describe('sans voix anglaise sur le téléphone', () => {
   const key = (c: Card): string => `${c.type}:${c.item.id}`;
 
-  async function daily(hasVoice: boolean | null): Promise<{ planned: string[]; seen: string[] }> {
+  /**
+   * Une vraie séance du jour, jouée au bout avec toutes ses sortes de cartes (vrai ou faux, mot manquant, épeler,
+   * scène, comprendre, fabriquer, répondre, jeu) ; le micro ne peut pas écouter, les cartes dire sont retirées.
+   */
+  async function daily(hasVoice: boolean | null, progress?: Progress): Promise<{ plan: SessionPlan; seen: string[] }> {
     voice.listening = false;
     if (hasVoice === null) voice.hasEnglishVoice = () => new Promise<boolean>(() => {});
     else voice.englishVoice = hasVoice;
-    const app = await startSettled();
+    const app = await startSettled(progress);
     expect(app.hasVoice).toBe(hasVoice);
-    // Les cartes de la séance du jour que playToEnd sait jouer (les autres ont leurs propres tests).
-    const daily = planDaily(app.progress, TODAY, seeded(1));
-    const playable: CardType[] = ['discover', 'recognize', 'listen', 'translate', 'order'];
-    const p = { ...daily, cards: daily.cards.filter((c) => playable.includes(c.type)) };
+    const p = planDaily(app.progress, TODAY, seeded(1));
     app.go({ name: 'session', plan: p });
     await flush();
-    const seen = await playToEnd();
-    return { planned: p.cards.map(key), seen };
+    const seen: string[] = [];
+    await playSessionToEnd(root, { seen });
+    expect(onDone()).toBe(true);
+    return { plan: p, seen };
   }
 
-  it('séance du jour : aucune carte écouter, et jamais deux fois la même carte', async () => {
-    const { planned, seen } = await daily(false);
-    expect(planned.some((k) => k.startsWith('listen:'))).toBe(true);
-    expect(seen.some((k) => k.startsWith('listen:'))).toBe(false);
-    expect(new Set(seen).size).toBe(seen.length);
-    // Chaque carte écouter devient la carte reconnaître de son élément (une seule fois) ; l'ordre peut changer.
-    const expected = new Set(planned.map((k) => k.replace(/^listen:/, 'recognize:')));
-    expect(new Set(seen)).toEqual(expected);
+  /** Une progression où les deux premières leçons sont vues, faites et à revoir : la séance a de tout. */
+  function twoLessons(): Progress {
+    const p = emptyProgress();
+    for (const l of allLessons().slice(0, 2)) for (const it of l.items) p.items[it.id] = dueState(2);
+    p.lessonsDone = allLessons().slice(0, 2).map((l) => l.id);
+    p.scenesHeard = ['t1-s1', 't1-s2'];
+    p.seenIntros = ['truefalse', 'gap', 'spell', 'match', 'memory', 'hear', 'build', 'reply'];
+    return p;
+  }
+
+  it('séance du jour sans voix : la version sans écoute est jouée au bout, toutes ses cartes affichées', async () => {
+    const { plan, seen } = await daily(false, twoLessons());
+    for (const t of ['listen', 'spell', 'hear']) expect(seen).not.toContain(t);
+    const voiceless = plan.voiceless!.filter((c) => c.type !== 'speak').map((c) => c.type);
+    expect(seen).toEqual(voiceless);
+    for (const t of ['build', 'reply']) expect(seen).toContain(t);
   });
 
-  it.each([true, null])('voix présente ou pas encore connue (%s) : la séance est inchangée', async (hasVoice) => {
-    const { planned, seen } = await daily(hasVoice);
-    expect(seen).toEqual(planned);
+  it('séance du jour sans voix, première séance : la scène se lit, puis les découvertes', async () => {
+    const { plan, seen } = await daily(false);
+    expect(seen[0]).toBe('scene');
+    expect(seen).toEqual(plan.voiceless!.filter((c) => c.type !== 'speak').map((c) => c.type));
   });
 
-  it('une révision écouter sans carte reconnaître devient une carte reconnaître, texte affiché', async () => {
+  it.each([true, null])('voix présente ou pas encore connue (%s) : la séance est jouée telle quelle', async (hasVoice) => {
+    const { plan, seen } = await daily(hasVoice, twoLessons());
+    expect(seen).toEqual(plan.cards.filter((c) => c.type !== 'speak').map((c) => c.type));
+    for (const t of ['hear', 'build', 'reply']) expect(seen).toContain(t);
+  });
+
+  it('un plan fait à la main sans voix : écouter devient reconnaître, texte affiché', async () => {
     voice.englishVoice = false;
-    const app = await startSettled({ ...emptyProgress(), items: { [FINE.id]: dueState(3), [HELLO.id]: dueState(1) } });
-    app.go({ name: 'session', plan: plan([card('listen', FINE), card('recognize', HELLO), card('listen', HELLO)]) });
+    const app = await startSettled({ ...emptyProgress(), items: { [FINE.id]: dueState(3), [HELLO.id]: dueState(1), [HOW.id]: dueState(2) } });
+    app.go({ name: 'session', plan: plan([card('listen', FINE), card('order', HOW), card('recognize', HELLO), card('listen', HELLO)]) });
     await flush();
     expect(shown()).toEqual({ type: 'recognize', item: FINE });
     expect(root.textContent).toContain(FINE.en);
     const seen = await playToEnd();
-    expect(seen).toEqual(['recognize:t1-l1-fine', 'recognize:t1-l1-hello']);
+    expect(seen).toEqual(['recognize:t1-l1-fine', 'order:t1-l1-how-are-you', 'recognize:t1-l1-hello']);
   });
-
   it.each([false, true])('épeler, voix anglaise %s : sans voix elle devient traduire, avec voix elle reste', async (has) => {
     voice.englishVoice = has;
     const p = { ...emptyProgress(), items: { [HELLO.id]: dueState(4) }, seenIntros: ['spell' as CardType] };

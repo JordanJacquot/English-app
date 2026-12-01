@@ -3,7 +3,7 @@ import { allLessons, findItem, tokens } from '../../src/content';
 import type { Item } from '../../src/content/types';
 import { findDialogue } from '../../src/content/dialogues';
 import { PATTERNS, sentence } from '../../src/content/patterns';
-import { canSpell, gapAnswer, isTrueFalseRight, spellTarget } from '../../src/core/exercises';
+import { buildTile, canSpell, gapAnswer, isTrueFalseRight, spellTarget } from '../../src/core/exercises';
 import type { CardType } from '../../src/core/session';
 import { fr } from '../../src/ui/dom';
 import { setSceneDelays } from '../../src/ui/cards/scene';
@@ -236,7 +236,8 @@ async function playAll(root: HTMLElement, options: PlayOptions): Promise<number>
       const right = fr(patternSentence(element).fr);
       choicesOf(root).find((b) => (b.textContent === right) !== wrong)!.click();
     } else if (type === 'build') {
-      const target = patternSentence(element).en.split(' ');
+      // Les étiquettes telles qu'elles sont proposées (sans ponctuation, minuscules sauf I et noms propres).
+      const target = patternSentence(element).en.split(' ').map(buildTile);
       const bank = (): HTMLButtonElement[] => [...c.querySelectorAll<HTMLButtonElement>('.banque .mot')];
       // Faux : une seule étiquette, une de celles en trop.
       const words = wrong ? [bank().find((b) => !target.includes(b.textContent ?? ''))!.textContent!] : target;
