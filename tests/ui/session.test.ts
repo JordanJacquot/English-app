@@ -8,6 +8,7 @@ import type { Item } from '../../src/content/types';
 import { fakeVoice, type FakeVoice } from '../helpers/fake-voice';
 import { memoryStore, type MemoryStore } from '../helpers/memory-store';
 import { seeded } from '../helpers/rng';
+import { spellCard } from '../../src/core/exercises';
 import { fr } from '../../src/ui/dom';
 import { T } from '../../src/ui/texts';
 
@@ -104,11 +105,14 @@ function button(text: string): HTMLButtonElement {
   return b;
 }
 
-/** La carte affichée : son type et son élément. */
-function shown(): { type: CardType; item: Item } | null {
+/**
+ * La carte affichée : son type et son élément. Épeler ne porte que son rang dans la séance (la page ne doit pas
+ * donner le mot) : son élément est alors null.
+ */
+function shown(): { type: CardType; item: Item | null } | null {
   const c = root.querySelector<HTMLElement>('[data-carte]');
   if (!c) return null;
-  return { type: c.dataset.carte as CardType, item: item(c.dataset.element!) };
+  return { type: c.dataset.carte as CardType, item: findItem(c.dataset.element!) ?? null };
 }
 
 function choiceButtons(): HTMLButtonElement[] {
@@ -138,7 +142,7 @@ function barWidth(): number {
 /** Répond à la carte affichée (juste ou faux), sans passer à la suivante. */
 async function answerShown(right = true): Promise<void> {
   const c = shown()!;
-  const it = c.item;
+  const it = c.item!;
   switch (c.type) {
     case 'discover':
       return;
@@ -178,7 +182,7 @@ async function playToEnd(right: (n: number) => boolean = () => true): Promise<st
   for (let n = 0; n < 100 && !onDone(); n++) {
     const c = shown();
     if (!c) throw new Error('aucune carte affichée');
-    seen.push(`${c.type}:${c.item.id}`);
+    seen.push(`${c.type}:${c.item?.id}`);
     await answerShown(right(n));
     if (c.type === 'speak' && !findButton('Suivant')) await answerShown(right(n));
     button('Suivant').click();
@@ -296,6 +300,11 @@ describe('séance', () => {
     const french = root.querySelector('.francais')!.textContent!;
     expect(french).toBe(fr(HOW.fr));
     expect(french).toContain(' ?');
+  });
+
+  it('une carte épeler ne porte que son rang : shown() la lit sans erreur', async () => {
+    await open([spellCard(HELLO, seeded(1))], { ...emptyProgress(), seenIntros: ['spell'] });
+    expect(shown()).toEqual({ type: 'spell', item: null });
   });
 
   it('une carte sans écran ne bloque rien : notée, elle est retirée sans résultat ; un jeu passé compte comme fait', async () => {
@@ -732,7 +741,7 @@ describe('arrêter en cours', () => {
         const partial = await loadProgress(store);
         expect(partial.items[HELLO.id]).toBeDefined();
         expect(partial.lastDailyDone).toBeNull();
-        expect(shown()!.item.id).toBe(FINE.id);
+        expect(shown()!.item!.id).toBe(FINE.id);
         setVisibility('visible');
         setVisibility('hidden');
         await flush();

@@ -224,11 +224,14 @@ export const T = {
     /** Relier : étiquette de la zone des mots (lue par le lecteur d'écran). */
     board: 'Relie chaque mot à sa traduction',
     matchDone: 'Bravo, tout est relié !',
-    /** Paires cachées : une carte encore cachée (lue par le lecteur d'écran), la langue d'une carte visible. */
+    /**
+     * Paires cachées : une carte encore cachée (lue par le lecteur d'écran), la langue d'une carte visible, en abrégé
+     * pour tenir à 1rem dans une demi-largeur d'écran de 320 px.
+     */
     cards: 'Les cartes',
     hidden: 'Carte cachée',
-    tagEn: 'anglais',
-    tagFr: 'français',
+    tagEn: 'angl.',
+    tagFr: 'fr.',
     memoryDone: 'Bravo, toutes les paires sont trouvées !',
   },
 

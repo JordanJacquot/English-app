@@ -10,7 +10,7 @@
   - les libellés de la barre d'onglets ne suivent pas ce réglage. Ils font clamp(12px, 3.6vw, 15px), jamais moins de
     12 px, sur une seule ligne, sans coupure : quatre libellés doivent tenir sur un écran de 320 px ; l'icône
     au-dessus et la couleur de l'onglet courant portent le reste ;
-  - les mots des cartes de jeu (.memoire-carte, .relier-mot) font clamp(14px, 4.4vw, 1rem) : deux cartes ou deux
+  - les mots des cartes de jeu (.memoire-mot, .relier-mot) font clamp(14px, 4.4vw, 1rem) : deux cartes ou deux
     colonnes côte à côte sur un écran de 320 px, retour à la ligne entre les mots, jamais au milieu d'un mot ;
     1rem dès que la largeur le permet.
   Grands titres (.titre, .seance-grand, .tuile-nombre) : taille bornée par la largeur de l'écran (clamp), pour qu'à
@@ -1509,8 +1509,6 @@ button {
   background: var(--carte);
   color: var(--texte);
   font: inherit;
-  /* Exception à la règle de 1rem, comme les mots de Relier : retour à la ligne entre les mots, jamais dans un mot. */
-  font-size: clamp(14px, 4.4vw, 1rem);
   font-weight: 800;
   line-height: 1.2;
   text-align: center;
@@ -1538,8 +1536,16 @@ button {
   border-color: var(--accent);
 }
 
+/* Le mot : exception à la règle de 1rem, comme les mots de Relier ; retour à la ligne entre les mots, jamais dans un
+   mot. L'étiquette de langue, elle, reste à 1rem (elle est courte pour tenir). */
+.memoire-mot {
+  font-size: clamp(14px, 4.4vw, 1rem);
+}
+
 .memoire-langue {
   display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
   gap: var(--espace-1);
   font-weight: 600;

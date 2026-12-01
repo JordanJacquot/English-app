@@ -297,7 +297,7 @@ describe('feuille de style', () => {
     expect(below.sort()).toEqual(
       [
         '.onglet-nom : clamp(12px, 3.6vw, 15px)',
-        '.memoire-carte : clamp(14px, 4.4vw, 1rem)',
+        '.memoire-mot : clamp(14px, 4.4vw, 1rem)',
         '.relier-mot : clamp(14px, 4.4vw, 1rem)',
       ].sort(),
     );

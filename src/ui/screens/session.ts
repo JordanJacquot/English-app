@@ -103,6 +103,8 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
   const main = el('main', { class: 'ecran seance' }, [header, body]);
   /** Ce qu'un jeu a posé dans l'en-tête (« Passer ce jeu » de Relier), retiré dès que le jeu n'est plus affiché. */
   let headerExtra: HTMLElement | null = null;
+  /** Le nettoyage du jeu Relier affiché (ses écouteurs sur la fenêtre), appelé dès qu'il n'est plus affiché. */
+  let disposeGame: (() => void) | null = null;
 
   const save = (finished: boolean): void => store(applySession(base, plan, state.results, today, finished));
 
@@ -115,21 +117,26 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
 
   /**
    * Le seul endroit qui décide du sens de l'écran pendant la séance. À l'horizontale (et en-tête resserré) seulement
-   * pendant le jeu « Relier » affiché au premier plan. Dès que la carte « Relier » n'est plus la carte courante, quel
-   * que soit le chemin (suivant, passer, croix, retour du téléphone, fin), retour à la verticale. Appelé à chaque
-   * carte montrée, à la sortie de l'écran (`leave`), et à la mise en arrière-plan puis au retour.
+   * pendant le jeu « Relier » affiché. Dès qu'il n'est plus affiché, pour quelque phase que ce soit, ou dès que la
+   * carte « Relier » n'est plus la carte courante, quel que soit le chemin (suivant, passer, croix, retour du
+   * téléphone, fin), retour à la verticale ; le jeu quitté est nettoyé. Appelé à chaque carte montrée, à la sortie
+   * de l'écran (`leave`) et quand le jeu s'affiche. Au retour au premier plan, `onVisibility` redemande seulement
+   * l'horizontale si le jeu est encore affiché.
    */
-  function orient(phase: MatchPhase = matchPhase): void {
+  function orient(phase: MatchPhase): void {
     const before = matchPhase;
     matchPhase = phase;
     main.classList.toggle('seance-relier', phase === 'game');
     if (phase !== 'game') {
       headerExtra?.remove();
       headerExtra = null;
+      disposeGame?.();
+      disposeGame = null;
     }
-    const hidden = document.visibilityState === 'hidden';
-    if (phase === 'game') void (hidden ? app.orientation.lockPortrait() : app.orientation.lockLandscape());
-    else if (phase === 'off' && before !== 'off') void app.orientation.lockPortrait();
+    if (phase === 'game') void app.orientation.lockLandscape();
+    // Quitter le jeu affiché, pour quelque phase que ce soit (une autre carte Relier comprise), ou quitter une carte
+    // Relier : la verticale.
+    else if (before === 'game' || (phase === 'off' && before !== 'off')) void app.orientation.lockPortrait();
   }
 
   function onVisibility(): void {
@@ -138,8 +145,9 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
       return;
     }
     if (document.visibilityState === 'hidden') save(false);
-    // Le jeu « Relier » affiché : la verticale pendant l'arrière-plan, de nouveau l'horizontale au retour.
-    if (matchPhase === 'game') orient();
+    // Le jeu « Relier » affiché reste en largeur pendant l'arrière-plan ; au retour, l'horizontale est redemandée
+    // (au cas où le téléphone l'aurait relâchée).
+    else if (document.visibilityState === 'visible' && matchPhase === 'game') void app.orientation.lockLandscape();
   }
 
   /** Quitte l'écran : plus de son, plus d'écoute de la mise en arrière-plan, l'écran à la verticale. */
@@ -261,9 +269,10 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
     body.addEventListener(match.GAME_LANDSCAPE, (e) => {
       if (token !== cardToken || state.answered) return;
       orient('game');
-      const { skip } = (e as CustomEvent<match.GameLandscapeDetail>).detail;
+      const { skip, dispose } = (e as CustomEvent<match.GameLandscapeDetail>).detail;
       header.append(skip);
       headerExtra = skip;
+      disposeGame = dispose;
     });
 
     // « Passer » : la carte est retirée sans résultat ni remise, le niveau ne change pas.

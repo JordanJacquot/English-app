@@ -411,6 +411,79 @@ describe('Relier : tracer du doigt', () => {
     expect(words('en').some((b) => b.disabled)).toBe(false);
   });
 
+  it('un appui du doigt sans clic qui suit : le mot est choisi et dit', async () => {
+    await openMatch();
+    const hello = en(HELLO);
+    pointer('pointerdown', hello, 205, 35);
+    pointer('pointerup', hello, 205, 35);
+    expect(pressed(hello)).toBe(true);
+    expect(voice.spoken()).toEqual(['Hello']);
+  });
+
+  it('un appui du doigt suivi de son clic : une seule bascule', async () => {
+    await openMatch();
+    const hello = en(HELLO);
+    pointer('pointerdown', hello, 205, 35);
+    pointer('pointerup', hello, 205, 35);
+    hello.click();
+    expect(pressed(hello)).toBe(true);
+    expect(voice.spoken()).toEqual(['Hello']);
+    // L'appui suivant, au doigt aussi, relâche le mot.
+    pointer('pointerdown', hello, 205, 35);
+    pointer('pointerup', hello, 205, 35);
+    hello.click();
+    expect(pressed(hello)).toBe(false);
+  });
+
+  it('un clic seul (clavier : Entrée ou Espace) choisit le mot', async () => {
+    await openMatch();
+    const hello = en(HELLO);
+    hello.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    hello.click();
+    expect(pressed(hello)).toBe(true);
+    hello.click();
+    expect(pressed(hello)).toBe(false);
+  });
+
+  it('un clic envoyé au jeu lui-même après un appui : rien ne casse, le clic suivant marche', async () => {
+    await openMatch();
+    const board = root.querySelector<HTMLElement>('.relier')!;
+    const hello = en(HELLO);
+    pointer('pointerdown', hello, 205, 35);
+    pointer('pointerup', board, 205, 35);
+    board.click();
+    expect(pressed(hello)).toBe(true);
+    frWord(HELLO).click();
+    expect(done(hello)).toBe(true);
+  });
+
+  it('le pointeur n’est capturé que quand un tracé commence vraiment', async () => {
+    await openMatch();
+    layout();
+    const board = root.querySelector<HTMLElement>('.relier')!;
+    const capture = vi.spyOn(board, 'setPointerCapture');
+    const hello = en(HELLO);
+    pointer('pointerdown', hello, 205, 35);
+    pointer('pointermove', hello, 207, 36);
+    pointer('pointerup', hello, 207, 36);
+    expect(capture).not.toHaveBeenCalled();
+    pointer('pointerdown', hello, 205, 35);
+    pointer('pointermove', board, 300, 100);
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
+
+  it('pendant un tracé, un appui d’un autre doigt ne fait rien', async () => {
+    await openMatch();
+    layout();
+    const board = root.querySelector<HTMLElement>('.relier')!;
+    pointer('pointerdown', en(HELLO), 205, 35);
+    pointer('pointermove', board, 300, 100);
+    frWord(GOODBYE).click();
+    frWord(HELLO).click();
+    expect(root.querySelectorAll('.relier-traits .relier-juste, .relier-traits .relier-faux')).toHaveLength(0);
+    expect(pressed(en(HELLO))).toBe(true);
+  });
+
   it('un tout petit mouvement reste un appui (le clic choisit le mot)', async () => {
     await openMatch();
     layout();
@@ -561,6 +634,12 @@ describe('les mots des jeux tiennent sans être coupés', () => {
     expect(longest * SIGN).toBeLessThanOrEqual(MEMORY_ROOM);
     expect(longest * SIGN).toBeLessThanOrEqual(MATCH_ROOM);
   });
+
+  it('l’étiquette de langue d’une carte de paires reste à 1rem et tient sur une ligne', () => {
+    // 1rem = 27 px au texte très grand ; l'étiquette est courte pour ne jamais être réduite.
+    const tag = Math.max(T.games.tagEn.length, T.games.tagFr.length);
+    expect(tag * 0.62 * 27).toBeLessThanOrEqual(MEMORY_ROOM);
+  });
 });
 
 describe('Relier : retour à la verticale par chaque chemin', () => {
@@ -627,17 +706,82 @@ describe('Relier : retour à la verticale par chaque chemin', () => {
     expect(orientation.calls).toEqual(['portrait']);
   });
 
-  it('mise en arrière-plan pendant le jeu : verticale ; au retour, de nouveau l’horizontale et le même jeu', async () => {
+  it('mise en arrière-plan pendant le jeu : l’écran reste en largeur ; au retour, l’horizontale est redemandée', async () => {
     await open([matchCard()]);
     button(T.games.turnDone).click();
     en(HELLO).click();
     frWord(HELLO).click();
     setVisibility('hidden');
-    expect(orientation.calls).toEqual(['landscape', 'portrait']);
+    expect(orientation.calls).toEqual(['landscape']);
     setVisibility('visible');
-    expect(orientation.calls).toEqual(['landscape', 'portrait', 'landscape']);
+    expect(orientation.calls).toEqual(['landscape', 'landscape']);
     expect(done(en(HELLO))).toBe(true);
     expect(main().classList.contains('seance-relier')).toBe(true);
+  });
+
+  it('deux jeux Relier de suite : verticale après le premier, puis l’écran « Tourne » du second', async () => {
+    const second = [THANK_YOU, SORRY, HELLO];
+    await open([matchCard(), matchCard(second)]);
+    button(T.games.turnDone).click();
+    for (const it of MATCH_GROUP) {
+      en(it).click();
+      frWord(it).click();
+    }
+    button(T.cards.next).click();
+    await flush();
+    expect(shownType()).toBe('match');
+    expect(root.querySelector('.relier-tourne')).not.toBeNull();
+    expect(orientation.calls).toEqual(['landscape', 'portrait']);
+    expect(main().classList.contains('seance-relier')).toBe(false);
+    expect(root.querySelector('.seance-haut .passer')).toBeNull();
+  });
+
+  it('un retour au premier plan après la sortie de Relier ne remet jamais l’horizontale', async () => {
+    await open([matchCard(), trueCard(GOODBYE)]);
+    button(T.games.turnDone).click();
+    button(T.games.skip).click();
+    await flush();
+    expect(shownType()).toBe('truefalse');
+    setVisibility('hidden');
+    setVisibility('visible');
+    expect(orientation.calls).toEqual(['landscape', 'portrait']);
+    button(T.session.close).click();
+    await flush();
+    setVisibility('hidden');
+    setVisibility('visible');
+    expect(orientation.calls).toEqual(['landscape', 'portrait']);
+  });
+
+  it('après la croix pendant le jeu, un retour au premier plan ne remet pas l’horizontale', async () => {
+    await open([matchCard()]);
+    button(T.games.turnDone).click();
+    button(T.session.close).click();
+    await flush();
+    setVisibility('visible');
+    expect(orientation.calls).toEqual(['landscape', 'portrait']);
+  });
+
+  it('l’écouteur de taille de l’écran ne survit ni à la fin du jeu, ni à la carte quittée', async () => {
+    const add = vi.spyOn(window, 'addEventListener');
+    const resizeSignals = (): AbortSignal[] =>
+      add.mock.calls
+        .filter(([type]) => type === 'resize')
+        .map(([, , opts]) => (opts as AddEventListenerOptions | undefined)?.signal as AbortSignal);
+    await open([matchCard()]);
+    button(T.games.turnDone).click();
+    expect(resizeSignals()).toHaveLength(1);
+    expect(resizeSignals()[0].aborted).toBe(false);
+    for (const it of MATCH_GROUP) {
+      en(it).click();
+      frWord(it).click();
+    }
+    expect(resizeSignals()[0].aborted).toBe(true);
+    // Quittée en plein jeu, par la croix.
+    await open([matchCard()]);
+    button(T.games.turnDone).click();
+    expect(resizeSignals()).toHaveLength(2);
+    button(T.session.close).click();
+    expect(resizeSignals()[1].aborted).toBe(true);
   });
 
   it('arrière-plan sur l’écran « Tourne » ou sur une autre carte : on ne touche pas au sens', async () => {
@@ -825,14 +969,20 @@ describe('Paires cachées', () => {
   });
 
   it('une carte quittée ne se retourne plus en arrière-plan', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
     await open([memoryCard()]);
-    await peek(0, 1);
-    cards()[2].click();
-    cards()[3].click();
+    vi.useFakeTimers();
+    const faces = await mapCards();
+    const [x, y] = hiddenPairs(faces);
+    const a = cards()[at(faces, x, 'en')];
+    const b = cards()[at(faces, y, 'fr')];
+    a.click();
+    b.click();
     button(T.session.close).click();
     await vi.advanceTimersByTimeAsync(1_500);
     expect(onHome()).toBe(true);
+    // La minuterie n'a plus touché aux cartes quittées : elles sont restées comme on les a laissées.
+    expect(faceUp(a) && faceUp(b)).toBe(true);
+    expect(a.getAttribute('aria-label')).toBeNull();
   });
 
   it('la présentation « Nouveau jeu » vient d’abord, la première fois', async () => {

@@ -16,6 +16,8 @@ export const GAME_LANDSCAPE = 'jeu-horizontal';
 
 export interface GameLandscapeDetail {
   skip: HTMLButtonElement;
+  /** À appeler quand le jeu n'est plus affiché : retire ses écouteurs posés sur la fenêtre. */
+  dispose: () => void;
 }
 
 /** Jamais moins de paires que cela, même sur un écran très bas. */
@@ -85,11 +87,16 @@ export function render(
     () => {
       if (started || finished || !root.isConnected) return;
       started = true;
+      // La vie du jeu : ses écouteurs sur la fenêtre partent avec lui (fin du jeu, ou carte quittée).
+      const life = new AbortController();
       root.replaceChildren();
       root.dispatchEvent(
-        new CustomEvent<GameLandscapeDetail>(GAME_LANDSCAPE, { bubbles: true, detail: { skip } }),
+        new CustomEvent<GameLandscapeDetail>(GAME_LANDSCAPE, {
+          bubbles: true,
+          detail: { skip, dispose: () => life.abort() },
+        }),
       );
-      play(app, root, pairs, skip, () => finished, () => {
+      play(app, root, pairs, skip, life, () => finished, () => {
         finished = true;
         onAnswer(true);
       }, onNext);
@@ -115,6 +122,7 @@ function play(
   root: HTMLElement,
   pairs: Item[],
   skip: HTMLButtonElement,
+  life: AbortController,
   isOver: () => boolean,
   onDone: () => void,
   onNext: () => void,
@@ -134,8 +142,11 @@ function play(
   const kept: { line: SVGLineElement; en: Word; fr: Word }[] = [];
   let selected: Word | null = null;
   let drag: { word: Word; pointer: number; x: number; y: number; line: SVGLineElement | null } | null = null;
-  /** Le clic qui suit un tracé ne doit pas choisir le mot de départ. */
-  let afterDrag = false;
+  /**
+   * Un appui du doigt est traité au lever du doigt ; le clic que le navigateur envoie ensuite (sur le mot ou ailleurs)
+   * ne doit rien refaire. Remis à zéro par ce clic, au prochain appui, ou par une touche du clavier.
+   */
+  let pointerDone = false;
 
   function makeWord(item: Item, side: Side): Word {
     const dot = el('span', { class: 'relier-point', attrs: { 'aria-hidden': 'true' } });
@@ -143,10 +154,7 @@ function play(
     const b = button(
       { class: `bouton relier-mot relier-${side}`, attrs: { lang: side, 'aria-pressed': 'false' } },
       () => {
-        if (afterDrag) {
-          afterDrag = false;
-          return;
-        }
+        if (pointerDone) return;
         tap(word);
       },
       side === 'en' ? [text, dot] : [dot, text],
@@ -183,7 +191,8 @@ function play(
   }
 
   function tap(w: Word): void {
-    if (isOver() || found.has(w.item.id)) return;
+    // Pendant un tracé, un autre doigt ne fait rien.
+    if (isOver() || found.has(w.item.id) || drag?.line) return;
     if (w.side === 'en') say(app, w.item.en);
     if (selected === w) select(null);
     else if (selected === null || selected.side === w.side) select(w);
@@ -241,6 +250,7 @@ function play(
 
   function end(): void {
     onDone();
+    life.abort();
     skip.remove();
     // Le bravo et « Suivant » prennent la place du jeu : l'écran tenu en largeur ne défile jamais.
     board.remove();
@@ -251,22 +261,33 @@ function play(
 
   // Tracer du doigt : un appui sur un mot (ou son point) part de son point ; le trait suit le doigt ; lâché sur un
   // mot de l'autre colonne, la paire est essayée ; lâché ailleurs, le trait disparaît.
+  // Un appui simple est traité ici, au lever du doigt, sans dépendre de l'endroit où le navigateur envoie le clic.
+  // Le pointeur n'est capturé que quand un tracé commence vraiment.
   board.addEventListener('pointerdown', (e) => {
-    afterDrag = false;
+    if (e.button > 0) return;
+    pointerDone = false;
     const w = wordOf(e.target);
     if (!w || isOver() || found.has(w.item.id) || drag !== null) return;
     drag = { word: w, pointer: e.pointerId, x: e.clientX, y: e.clientY, line: null };
-    try {
-      board.setPointerCapture(e.pointerId);
-    } catch {
-      // Sans capture, le tracé marche tant que le doigt reste sur le jeu.
-    }
+  });
+
+  // Le clic après un appui du doigt, sur un mot (après son propre écouteur) ou sur le jeu : il ne compte plus.
+  board.addEventListener('click', () => {
+    pointerDone = false;
+  });
+  board.addEventListener('keydown', () => {
+    pointerDone = false;
   });
 
   board.addEventListener('pointermove', (e) => {
     if (drag === null || e.pointerId !== drag.pointer) return;
     if (drag.line === null) {
       if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < DRAG_START) return;
+      try {
+        board.setPointerCapture(e.pointerId);
+      } catch {
+        // Sans capture, le tracé marche tant que le doigt reste sur le jeu.
+      }
       drag.line = newLine('en-cours', drag.word.dot);
       select(drag.word);
       if (drag.word.side === 'en') say(app, drag.word.item.en);
@@ -279,12 +300,14 @@ function play(
     if (drag === null || e.pointerId !== drag.pointer) return;
     const { word, line } = drag;
     drag = null;
-    if (line === null) return; // Un simple appui : le clic s'en charge.
+    pointerDone = true;
+    if (line === null) {
+      // Un simple appui du doigt.
+      tap(word);
+      return;
+    }
     line.remove();
     select(null);
-    afterDrag = true;
-    // Le clic qui suit éventuellement le tracé arrive avant cette minuterie.
-    setTimeout(() => (afterDrag = false), 0);
     const target = wordOf(document.elementFromPoint(e.clientX, e.clientY));
     if (target && target.side !== word.side && !found.has(target.item.id) && !isOver()) attempt(word, target);
   });
@@ -323,7 +346,7 @@ function play(
 
   function onResize(): void {
     if (!board.isConnected) {
-      window.removeEventListener('resize', onResize);
+      life.abort();
       return;
     }
     fit();
@@ -336,5 +359,5 @@ function play(
   if (!skip.isConnected) root.append(skip);
   root.append(zone);
   fit();
-  window.addEventListener('resize', onResize);
+  window.addEventListener('resize', onResize, { signal: life.signal });
 }
