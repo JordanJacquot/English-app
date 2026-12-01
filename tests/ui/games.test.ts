@@ -296,11 +296,15 @@ describe('Relier : le jeu', () => {
     const p = learned(MATCH_GROUP);
     await open([matchCard()], p);
     button(T.games.turnDone).click();
-    for (const it of MATCH_GROUP) {
+    for (const it of MATCH_GROUP.slice(0, -1)) {
       en(it).click();
       frWord(it).click();
     }
-    expect(lines('juste')).toHaveLength(5);
+    expect(lines('juste')).toHaveLength(4);
+    en(FINE).click();
+    frWord(FINE).click();
+    // Le bravo prend la place du jeu, pour ne jamais faire défiler l'écran tenu en largeur.
+    expect(root.querySelector('.relier')).toBeNull();
     expect(band()!.classList.contains('etat-juste')).toBe(true);
     expect(band()!.textContent).toContain(T.games.matchDone);
     expect(findButton(T.games.skip)).toBeUndefined();
@@ -446,29 +450,41 @@ describe('Relier : la place', () => {
     expect(pairsThatFit(5, 5, 300, 0)).toBe(5);
   });
 
-  it('écran trop bas : seulement les 4 premières paires, et le jeu finit avec elles', async () => {
+  /**
+   * Ouvre le jeu sur un écran de `height` px : l'en-tête et ses marges prennent 50 px, chaque rangée fait 48 px, tous
+   * les 54 px ; « Passer ce jeu » est dans l'en-tête et ne prend aucune rangée.
+   */
+  async function openAtHeight(height: number): Promise<void> {
     await open([matchCard()]);
-    // Écran de 360 px de haut ; chaque rangée fait 48 px, tous les 54 px ; « Passer ce jeu » (56 px) vient juste
-    // sous la dernière rangée : avec 5 paires il finit 16 px trop bas, avec 4 il reste 38 px.
-    const height = Object.getOwnPropertyDescriptor(window, 'innerHeight');
-    Object.defineProperty(window, 'innerHeight', { value: 360, configurable: true });
+    const before = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+    Object.defineProperty(window, 'innerHeight', { value: height, configurable: true });
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       const b = { left: 0, top: 0, width: 0, height: 0 };
       const rows = root.querySelectorAll('.relier .relier-en').length;
       if (this.classList.contains('relier-en')) {
         const i = [...root.querySelectorAll('.relier .relier-en')].indexOf(this);
         Object.assign(b, { top: 50 + i * 54, height: 48, width: 200 });
-      } else if (this.classList.contains('passer')) {
-        Object.assign(b, { top: 50 + rows * 54, height: 56, width: 100 });
+      } else if (this.classList.contains('relier')) {
+        Object.assign(b, { top: 50, height: rows * 54 - 6, width: 600 });
       }
       return { ...b, x: b.left, y: b.top, right: b.left + b.width, bottom: b.top + b.height, toJSON: () => b } as DOMRect;
     });
     try {
       button(T.games.turnDone).click();
     } finally {
-      if (height) Object.defineProperty(window, 'innerHeight', height);
+      if (before) Object.defineProperty(window, 'innerHeight', before);
       else delete (window as unknown as Record<string, unknown>).innerHeight;
     }
+  }
+
+  it('360 px de haut : les 5 paires tiennent, « Passer ce jeu » étant dans l’en-tête', async () => {
+    await openAtHeight(360);
+    expect(words('en')).toHaveLength(5);
+  });
+
+  it('écran trop bas : seulement les 4 premières paires, et le jeu finit avec elles', async () => {
+    // Avec 5 paires le jeu finit à 314 px, 14 px trop bas ; avec 4, à 260 px.
+    await openAtHeight(300);
     expect(words('en')).toHaveLength(4);
     expect(words('fr')).toHaveLength(4);
     const shown = MATCH_GROUP.slice(0, 4);
@@ -478,6 +494,72 @@ describe('Relier : la place', () => {
       frWord(it).click();
     }
     expect(band()!.textContent).toContain(T.games.matchDone);
+  });
+});
+
+describe('Relier : « Passer ce jeu » dans l’en-tête', () => {
+  const headerSkip = (): HTMLElement | null => root.querySelector('.seance-haut .passer');
+  const bodySkip = (): HTMLElement | null => root.querySelector('[data-carte] .passer');
+
+  it('sur l’écran « Tourne », sous le bouton ; pendant le jeu, à droite de la barre, sans rangée à lui', async () => {
+    await open([matchCard()]);
+    expect(bodySkip()).not.toBeNull();
+    expect(headerSkip()).toBeNull();
+    button(T.games.turnDone).click();
+    expect(bodySkip()).toBeNull();
+    const link = headerSkip()!;
+    expect(link.textContent).toBe(T.games.skip);
+    expect(link.classList.contains('lien')).toBe(true);
+    expect(link.previousElementSibling!.classList.contains('barre')).toBe(true);
+  });
+
+  it('il part à la fin du jeu, et ne reste jamais sur la carte suivante', async () => {
+    await open([matchCard(), trueCard(GOODBYE)]);
+    button(T.games.turnDone).click();
+    for (const it of MATCH_GROUP) {
+      en(it).click();
+      frWord(it).click();
+    }
+    expect(headerSkip()).toBeNull();
+    button(T.cards.next).click();
+    await flush();
+    expect(shownType()).toBe('truefalse');
+    expect(headerSkip()).toBeNull();
+  });
+
+  it('touché depuis l’en-tête : le jeu compte comme fait et la séance se termine', async () => {
+    await open([matchCard()]);
+    button(T.games.turnDone).click();
+    headerSkip()!.click();
+    await flush();
+    expect(onDone()).toBe(true);
+    expect(root.querySelector('.seance-haut')).toBeNull();
+  });
+});
+
+describe('les mots des jeux tiennent sans être coupés', () => {
+  // Calcul à 320 px de large, texte « très grand » (1rem = 27 px), mots des cartes à clamp(14px, 4.4vw, 1rem),
+  // soit 14,08 px. Largeur moyenne d'un signe en gras de la police : 0,62 em au plus (estimation large).
+  const FONT = Math.max(14, 0.044 * 320);
+  const SIGN = 0.62 * FONT;
+  // Paires cachées : page 320 - 2 x 27 de marges = 266 ; deux cartes et 13,5 d'écart : 126,25 chacune ; moins
+  // 2 x 6 de marge intérieure et 2 x 2 de bordure.
+  const MEMORY_ROOM = (320 - 2 * 27 - 13.5) / 2 - 12 - 4;
+  // Relier, à la verticale : page 320 - 2 x 13,5 (en-tête resserré) = 293 ; passage des traits 8vw = 25,6 ; moins
+  // 2 x 6 de marge, 2 x 2 de bordure, le point de 16,2 et 4 d'écart.
+  const MATCH_ROOM = (320 - 2 * 13.5 - 0.08 * 320) / 2 - 12 - 4 - 16.2 - 4;
+
+  /** Les morceaux qu'on ne peut pas couper : entre les espaces, et après un trait d'union. */
+  const pieces = (text: string): string[] => text.split(' ').flatMap((w) => w.split(/(?<=-)/));
+
+  it('le plus long morceau d’un mot de jeu tient sur une ligne, dans une carte et dans une colonne', () => {
+    const words = allLessons()
+      .flatMap((l) => l.items)
+      .filter((i) => i.kind === 'word' && i.en.length <= 16 && i.fr.length <= 16);
+    const longest = Math.max(...words.flatMap((i) => [...pieces(i.en), ...pieces(fr(i.fr))]).map((p) => p.length));
+    expect(longest).toBeLessThanOrEqual(11);
+    expect(longest * SIGN).toBeLessThanOrEqual(MEMORY_ROOM);
+    expect(longest * SIGN).toBeLessThanOrEqual(MATCH_ROOM);
   });
 });
 

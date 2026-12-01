@@ -277,6 +277,36 @@ describe('feuille de style', () => {
     expect(rule).toMatch(/white-space:\s*nowrap/);
   });
 
+  it('texte jamais sous 1rem, sauf les deux exceptions : libellés d’onglets et mots des cartes de jeu', () => {
+    const below: string[] = [];
+    for (const m of withoutComments.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+      const selector = m[1].trim();
+      for (const f of m[2].matchAll(/font-size:\s*([^;]+);/g)) {
+        const value = f[1].trim();
+        // Les tailles de base posées sur <html> (réglage de la taille du texte).
+        if (/^(:root|html\.taille-[a-z-]+)$/.test(selector) && /^\d+px$/.test(value)) continue;
+        const smallest = /^clamp\(([^,]+),/.exec(value)?.[1].trim() ?? value;
+        const rem = /^([\d.]+)rem$/.exec(smallest);
+        if (!rem || Number(rem[1]) < 1) below.push(`${selector} : ${value}`);
+      }
+    }
+    expect(below.sort()).toEqual(
+      [
+        '.onglet-nom : clamp(12px, 3.6vw, 15px)',
+        '.memoire-carte : clamp(14px, 4.4vw, 1rem)',
+        '.relier-mot : clamp(14px, 4.4vw, 1rem)',
+      ].sort(),
+    );
+  });
+
+  it('paires cachées : toujours deux colonnes, sans cadre qui défile ; Relier : un passage réduit à la verticale', () => {
+    const rule = (sel: string): string => new RegExp(`(^|\\n)${sel}\\s*\\{([^}]*)\\}`).exec(withoutComments)![2];
+    expect(rule('\\.memoire')).toMatch(/grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
+    for (const sel of ['\\.memoire', '\\.memoire-carte', '\\.relier']) expect(rule(sel)).not.toMatch(/overflow/);
+    expect(rule('\\.memoire-carte')).toMatch(/min-height:\s*72px/);
+    expect(rule('\\.relier')).toMatch(/column-gap:\s*clamp\(24px, 8vw, 7rem\)/);
+  });
+
   it('les grands titres ont une taille bornée par la largeur de l’écran', () => {
     for (const sel of ['\\.titre', '\\.seance-grand', '\\.tuile-nombre']) {
       const rule = new RegExp(`(^|\\n)${sel}\\s*\\{([^}]*)\\}`).exec(withoutComments)![2];

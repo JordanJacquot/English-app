@@ -9,9 +9,14 @@ import { band, feedbackZone, say, showNext } from './parts';
 
 /**
  * Événement émis (il remonte) par la carte « Relier » quand elle affiche le jeu, après « C'est fait » : la séance
- * tourne alors l'écran à l'horizontale et resserre son en-tête. Le retour à la verticale est l'affaire de la séance.
+ * tourne alors l'écran à l'horizontale, resserre son en-tête et y place le lien « Passer ce jeu » (`detail.skip`),
+ * pour qu'il ne prenne pas une rangée sous le jeu. Le retour à la verticale est l'affaire de la séance.
  */
 export const GAME_LANDSCAPE = 'jeu-horizontal';
+
+export interface GameLandscapeDetail {
+  skip: HTMLButtonElement;
+}
 
 /** Jamais moins de paires que cela, même sur un écran très bas. */
 const MIN_PAIRS = 3;
@@ -80,8 +85,10 @@ export function render(
     () => {
       if (started || finished || !root.isConnected) return;
       started = true;
-      root.dispatchEvent(new Event(GAME_LANDSCAPE, { bubbles: true }));
       root.replaceChildren();
+      root.dispatchEvent(
+        new CustomEvent<GameLandscapeDetail>(GAME_LANDSCAPE, { bubbles: true, detail: { skip } }),
+      );
       play(app, root, pairs, skip, () => finished, () => {
         finished = true;
         onAnswer(true);
@@ -235,6 +242,8 @@ function play(
   function end(): void {
     onDone();
     skip.remove();
+    // Le bravo et « Suivant » prennent la place du jeu : l'écran tenu en largeur ne défile jamais.
+    board.remove();
     const shown = band(true, T.games.matchDone);
     zone.replaceChildren(shown);
     showNext(shown, onNext);
@@ -297,7 +306,7 @@ function play(
     const pitch = ens[1].button.getBoundingClientRect().top - ens[0].button.getBoundingClientRect().top;
     const page = root.closest<HTMLElement>('.ecran');
     const padding = page ? parseFloat(getComputedStyle(page).paddingBottom) || 0 : 0;
-    const overflow = skip.getBoundingClientRect().bottom + window.scrollY + padding - window.innerHeight;
+    const overflow = board.getBoundingClientRect().bottom + window.scrollY + padding - window.innerHeight;
     const n = pairsThatFit(count, pairs.length, overflow, pitch);
     if (n !== count) {
       count = n;
@@ -322,7 +331,10 @@ function play(
   }
 
   build();
-  root.append(board, skip, zone);
+  root.append(board);
+  // La séance a placé « Passer ce jeu » dans son en-tête ; sinon il reste sous le jeu.
+  if (!skip.isConnected) root.append(skip);
+  root.append(zone);
   fit();
   window.addEventListener('resize', onResize);
 }

@@ -6,9 +6,13 @@
   Toutes les couleurs sont des variables définies dans ces deux blocs, et nulle part ailleurs.
   Taille du texte : une classe sur <html> règle la base (taille-normal 20 px, taille-grand 23 px,
   taille-tres-grand 27 px) ; toutes les autres tailles de texte sont en rem, jamais sous 1rem.
-  Seule exception acceptée : les libellés de la barre d'onglets ne suivent pas ce réglage. Ils font
-  clamp(12px, 3.6vw, 15px), jamais moins de 12 px, sur une seule ligne, sans coupure : quatre libellés doivent tenir
-  sur un écran de 320 px ; l'icône au-dessus et la couleur de l'onglet courant portent le reste.
+  Deux exceptions acceptées, et seulement elles :
+  - les libellés de la barre d'onglets ne suivent pas ce réglage. Ils font clamp(12px, 3.6vw, 15px), jamais moins de
+    12 px, sur une seule ligne, sans coupure : quatre libellés doivent tenir sur un écran de 320 px ; l'icône
+    au-dessus et la couleur de l'onglet courant portent le reste ;
+  - les mots des cartes de jeu (.memoire-carte, .relier-mot) font clamp(14px, 4.4vw, 1rem) : deux cartes ou deux
+    colonnes côte à côte sur un écran de 320 px, retour à la ligne entre les mots, jamais au milieu d'un mot ;
+    1rem dès que la largeur le permet.
   Grands titres (.titre, .seance-grand, .tuile-nombre) : taille bornée par la largeur de l'écran (clamp), pour qu'à
   320 px au texte très grand un titre tienne en trois lignes au plus. Jamais de coupure au milieu d'un mot :
   overflow-wrap: break-word au plus, ni « anywhere » ni césure automatique.
@@ -104,7 +108,7 @@
     .relier-tourne      Relier, l'écran « Tourne ton téléphone » (avec .carte et .intro-carte)
     .relier, .relier-traits, .relier-mot, .relier-en, .relier-fr, .relier-texte, .relier-point   Relier : les deux
                         colonnes, le calque des traits, un mot (48 px au moins, [aria-pressed="true"] = choisi) et
-                        son gros point ; .relier-trait + .relier-en-cours, .relier-juste ou .relier-faux (s'efface
+                        son gros point ; pendant le jeu, « Passer ce jeu » (.passer) est dans .seance-haut ; .relier-trait + .relier-en-cours, .relier-juste ou .relier-faux (s'efface
                         en 400 ms)
     .memoire, .memoire-carte, .retournee, .memoire-en, .memoire-fr, .memoire-langue, .memoire-mot   Paires cachées :
                         la grille, une carte (72 px au moins, dos uni avec un petit rond), retournée, sa langue
@@ -1326,8 +1330,9 @@ button {
   margin-top: auto;
 }
 
-/* Relier : l'en-tête resserré pendant le jeu (la croix et la barre sur une rangée, marges réduites), la page plus
-   large que la colonne habituelle, pour tenir sans défilement sur un téléphone tenu en largeur. */
+/* Relier : l'en-tête resserré pendant le jeu (la croix, la barre et « Passer ce jeu » sur une rangée, marges
+   réduites), la page plus large que la colonne habituelle, pour tenir sans défilement sur un téléphone tenu en
+   largeur. Sur un écran étroit, le lien passe sous la barre plutôt que de l'écraser. */
 .seance.seance-relier {
   max-width: 960px;
   gap: var(--espace-2);
@@ -1336,20 +1341,34 @@ button {
 }
 
 .seance-relier .seance-haut {
+  flex-wrap: wrap;
   gap: var(--espace-2);
+}
+
+.seance-relier .seance-haut .barre {
+  min-width: 6rem;
+}
+
+.seance-haut .passer {
+  flex: 0 0 auto;
+  min-height: 48px;
+  margin-left: auto;
+  padding: var(--espace-1) var(--espace-2);
+  white-space: nowrap;
 }
 
 .seance-relier .carte-seance {
   gap: var(--espace-2);
 }
 
-/* Les deux colonnes : anglais à gauche, français à droite, un large passage entre elles pour les traits. Le calque
-   des traits couvre tout le jeu ; le doigt qui trace ne fait pas défiler la page. */
+/* Les deux colonnes : anglais à gauche, français à droite, un passage entre elles pour les traits (réduit à la
+   verticale, large à l'horizontale). Le calque des traits couvre tout le jeu ; le doigt qui trace ne fait pas défiler
+   la page. */
 .relier {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  column-gap: clamp(2rem, 14vw, 7rem);
+  column-gap: clamp(24px, 8vw, 7rem);
   row-gap: 6px;
   touch-action: none;
   user-select: none;
@@ -1366,12 +1385,15 @@ button {
   pointer-events: none;
 }
 
+/* Seconde exception à la règle de 1rem (avec les libellés d'onglets) : les mots des jeux, plus petits sur un écran
+   étroit pour qu'un mot ne soit jamais coupé ; 1rem dès que la largeur le permet (téléphone tenu en largeur). */
 .relier-mot {
   flex-direction: row;
   justify-content: space-between;
-  gap: var(--espace-2);
+  gap: 4px;
   min-height: 48px;
-  padding: 4px var(--espace-2);
+  padding: 4px 6px;
+  font-size: clamp(14px, 4.4vw, 1rem);
   border-radius: var(--rayon-petit);
   line-height: 1.25;
   text-align: left;
@@ -1397,8 +1419,8 @@ button {
 /* Le gros point de chaque mot, au bord tourné vers l'autre colonne : d'où part et où arrive le trait. */
 .relier-point {
   flex: 0 0 auto;
-  width: max(18px, 0.75rem);
-  height: max(18px, 0.75rem);
+  width: max(16px, 0.6rem);
+  height: max(16px, 0.6rem);
   border-radius: 50%;
   background: var(--accent);
 }
@@ -1449,11 +1471,11 @@ button {
   }
 }
 
-/* Paires cachées : deux colonnes de quatre cartes ; une seule colonne quand deux cartes ne laisseraient pas assez
-   de place à un mot long au texte très grand (un mot n'est jamais coupé). */
+/* Paires cachées : toujours deux colonnes de quatre cartes. Si les rangées ne tiennent pas dans la hauteur, c'est la
+   page qui défile, jamais un cadre dans la page. */
 .memoire {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(7.4rem, 40%)), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--espace-2);
 }
 
@@ -1466,12 +1488,14 @@ button {
   gap: 2px;
   min-width: 0;
   min-height: 72px;
-  padding: var(--espace-2) 0.4rem;
+  padding: var(--espace-2) 6px;
   border: 2px solid var(--contour);
   border-radius: var(--rayon-petit);
   background: var(--carte);
   color: var(--texte);
   font: inherit;
+  /* Exception à la règle de 1rem, comme les mots de Relier : retour à la ligne entre les mots, jamais dans un mot. */
+  font-size: clamp(14px, 4.4vw, 1rem);
   font-weight: 800;
   line-height: 1.2;
   text-align: center;

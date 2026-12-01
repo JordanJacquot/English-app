@@ -99,7 +99,10 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
     [icon('close')],
   );
   let body = el('section', { class: 'carte-seance' });
-  const main = el('main', { class: 'ecran seance' }, [el('header', { class: 'seance-haut' }, [closeButton, bar]), body]);
+  const header = el('header', { class: 'seance-haut' }, [closeButton, bar]);
+  const main = el('main', { class: 'ecran seance' }, [header, body]);
+  /** Ce qu'un jeu a posé dans l'en-tête (« Passer ce jeu » de Relier), retiré dès que le jeu n'est plus affiché. */
+  let headerExtra: HTMLElement | null = null;
 
   const save = (finished: boolean): void => store(applySession(base, plan, state.results, today, finished));
 
@@ -120,6 +123,10 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
     const before = matchPhase;
     matchPhase = phase;
     main.classList.toggle('seance-relier', phase === 'game');
+    if (phase !== 'game') {
+      headerExtra?.remove();
+      headerExtra = null;
+    }
     const hidden = document.visibilityState === 'hidden';
     if (phase === 'game') void (hidden ? app.orientation.lockPortrait() : app.orientation.lockLandscape());
     else if (phase === 'off' && before !== 'off') void app.orientation.lockPortrait();
@@ -250,10 +257,13 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
     }
     renderCard(app, body, card, onAnswer, onNext);
 
-    // « Relier » : après « C'est fait », le jeu se joue à l'horizontale.
-    body.addEventListener(match.GAME_LANDSCAPE, () => {
+    // « Relier » : après « C'est fait », le jeu se joue à l'horizontale, « Passer ce jeu » à droite de la barre.
+    body.addEventListener(match.GAME_LANDSCAPE, (e) => {
       if (token !== cardToken || state.answered) return;
       orient('game');
+      const { skip } = (e as CustomEvent<match.GameLandscapeDetail>).detail;
+      header.append(skip);
+      headerExtra = skip;
     });
 
     // « Passer » : la carte est retirée sans résultat ni remise, le niveau ne change pas.
