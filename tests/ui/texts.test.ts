@@ -65,6 +65,8 @@ describe('textes', () => {
     expect(T.home.toReview(1)).toBe('1 mot à revoir');
     expect(T.home.toReview(8)).toBe('8 mots à revoir');
     expect(T.home.lessonOf(3, 30)).toBe('Leçon 3 sur 30');
+    expect(T.done.discovered(1)).toBe('mot découvert');
+    expect(T.done.discovered(5)).toBe('mots découverts');
   });
 
   it('aucun émoji ni pictogramme dans les textes (leur dessin change selon le téléphone)', () => {

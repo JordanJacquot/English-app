@@ -68,8 +68,8 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
     () => close(),
     [icon('close')],
   );
-  let body = el('section', { class: 'carte carte-seance' });
-  const main = el('main', { class: 'ecran seance' }, [el('header', { class: 'seance-haut' }, [bar, closeButton]), body]);
+  let body = el('section', { class: 'carte-seance' });
+  const main = el('main', { class: 'ecran seance' }, [el('header', { class: 'seance-haut' }, [closeButton, bar]), body]);
 
   const save = (finished: boolean): void => store(applySession(base, plan, state.results, today, finished));
 
@@ -131,7 +131,7 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
     const token = ++cardToken;
     drawBar();
     const card = currentCard(state)!;
-    const fresh = el('section', { class: 'carte carte-seance' });
+    const fresh = el('section', { class: 'carte-seance' });
     body.replaceWith(fresh);
     body = fresh;
 

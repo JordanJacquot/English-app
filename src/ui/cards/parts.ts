@@ -1,4 +1,5 @@
-// Morceaux communs aux cartes : boutons d'écoute, réponse montrée après un choix, bouton « Suivant ».
+// Morceaux communs aux cartes : surtitre, carte du mot, boutons d'écoute, coche du choix juste, bandeau de retour
+// après une réponse, bouton « Suivant ».
 import type { Item } from '../../content/types';
 import type { App } from '../app';
 import { button, el, fr } from '../dom';
@@ -10,18 +11,31 @@ export function say(app: App, text: string, slow = app.progress.settings.slowVoi
   void app.voice.speak(text, { slow });
 }
 
-/** Bouton d'écoute (vitesse réglée) : l'icône et `label` en clair, ou l'icône seule si `iconOnly`. */
-export function listenButton(app: App, text: string, label: string = T.cards.listen, iconOnly = false): HTMLButtonElement {
+/** Le petit titre d'une carte, au-dessus du mot (« Nouveau mot », « Comment dit-on ? »...). */
+export function surtitle(text: string): HTMLElement {
+  return el('p', { class: 'surtitre', text });
+}
+
+/** La carte teintée qui porte le mot : le texte en grand, puis ce qui l'accompagne. */
+export function wordCard(children: (Node | null | false)[]): HTMLElement {
+  return el('div', { class: 'carte carte-mot' }, children);
+}
+
+/** Le gros bouton rond pour écouter (vitesse réglée) ; `big` pour la carte qui n'a que le son. */
+export function soundButton(app: App, text: string, label: string = T.cards.listen, big = false): HTMLButtonElement {
   return button(
-    {
-      class: `bouton bouton-secondaire ${iconOnly ? 'bouton-icone' : 'bouton-ecoute'}`,
-      attrs: { 'aria-label': label },
-    },
+    { class: `bouton-son${big ? ' bouton-son-grand' : ''}`, attrs: { 'aria-label': label } },
     () => say(app, text),
-    [
-      icon('sound'),
-      !iconOnly && el('span', { text: label }),
-    ],
+    [icon('sound')],
+  );
+}
+
+/** Bouton d'écoute à icône seule d'une ligne de liste. */
+export function listenButton(app: App, text: string, label: string): HTMLButtonElement {
+  return button(
+    { class: 'bouton bouton-secondaire bouton-icone', attrs: { 'aria-label': label } },
+    () => say(app, text),
+    [icon('sound')],
   );
 }
 
@@ -32,27 +46,39 @@ export function wordLine(app: App, item: Item, listenLabel: string): HTMLElement
       el('p', { class: 'nouveaute-en', text: item.en, attrs: { lang: 'en' } }),
       el('p', { class: 'aide', text: fr(item.fr) }),
     ]),
-    listenButton(app, item.en, listenLabel, true),
+    listenButton(app, item.en, listenLabel),
   ]);
 }
 
-/** Bouton tortue : toujours lent. */
+/** Bouton tortue, rond, à côté du gros bouton d'écoute : toujours lent. */
 export function slowButton(app: App, text: string): HTMLButtonElement {
-  return button(
-    { class: 'bouton bouton-secondaire bouton-icone', attrs: { 'aria-label': T.cards.slow } },
-    () => say(app, text, true),
-    [icon('turtle')],
-  );
+  return button({ class: 'bouton-tortue', attrs: { 'aria-label': T.cards.slow } }, () => say(app, text, true), [
+    icon('turtle'),
+  ]);
 }
 
-/** Rangée de boutons d'écoute. */
+/** Rangée des boutons d'écoute, sous le texte de la carte. */
 export function listenRow(...buttons: HTMLButtonElement[]): HTMLElement {
   return el('div', { class: 'rangee-ecoute' }, buttons);
 }
 
-/** Zone du message après une réponse, lue par le lecteur d'écran. */
+/** Le choix juste, une fois la réponse donnée : une coche au bout de la ligne. */
+export function markRight(choice: HTMLButtonElement): void {
+  choice.classList.add('etat-juste');
+  choice.append(icon('check'));
+}
+
+/** Zone du retour après une réponse, lue par le lecteur d'écran. */
 export function feedbackZone(): HTMLElement {
   return el('div', { class: 'retour', attrs: { 'aria-live': 'polite' } });
+}
+
+/** Le bandeau du retour, juste ou pas tout à fait : le message, puis ce qu'on y ajoute. */
+export function band(correct: boolean, message: string, extra: (Node | null | false)[] = []): HTMLElement {
+  return el('div', { class: `bandeau ${correct ? 'etat-juste' : 'etat-faux'}` }, [
+    el('p', { class: 'bandeau-message' }, [correct && icon('check'), el('span', { text: message })]),
+    ...extra,
+  ]);
 }
 
 /** Le bouton « Suivant », qui prend le focus ; sans `scroll`, la page ne défile pas jusqu'à lui. */
@@ -66,22 +92,19 @@ export function showNext(zone: HTMLElement, onNext: () => void, scroll = true): 
 
 /**
  * Après une réponse : bonne, un message court ; fausse, un message neutre, la bonne réponse montrée et dite.
- * Puis « Suivant ».
+ * Le tout dans un bandeau, avec « Suivant ».
  */
 export function showResult(app: App, zone: HTMLElement, correct: boolean, item: Item, onNext: () => void): void {
-  zone.replaceChildren();
-  if (correct) {
-    zone.append(el('p', { class: 'message etat-juste', text: pick(T.session.right, app.rng) }));
-  } else {
-    zone.append(
-      el('div', { class: 'message etat-faux' }, [
-        el('p', { text: T.session.wrong }),
-        el('p', { class: 'aide-reponse', text: T.cards.rightAnswer }),
-        el('p', { class: 'reponse-en', text: item.en, attrs: { lang: 'en' } }),
-        el('p', { text: fr(item.fr) }),
-      ]),
-    );
-    say(app, item.en);
-  }
-  showNext(zone, onNext);
+  const shown = correct
+    ? band(true, pick(T.session.right, app.rng))
+    : band(false, T.session.wrong, [
+        el('div', { class: 'bonne-reponse' }, [
+          el('p', { class: 'aide-reponse', text: T.cards.rightAnswer }),
+          el('p', { class: 'reponse-en', text: item.en, attrs: { lang: 'en' } }),
+          el('p', { text: fr(item.fr) }),
+        ]),
+      ]);
+  zone.replaceChildren(shown);
+  if (!correct) say(app, item.en);
+  showNext(shown, onNext);
 }

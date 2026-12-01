@@ -68,24 +68,39 @@
     .seance-du-jour, .seance-grand, .seance-detail, .bravo-du-jour   contenu de la carte de la séance du jour
     .aide-voix, .avis-son   avis quand la voix anglaise manque
 
-  Séance (écran .seance) et cartes :
-    .seance-haut        rangée du haut : .barre puis la croix .fermer
-    .carte-seance       avec .carte : le corps de la carte (data-carte = type, data-element = élément)
-    .vedette            le texte principal de la carte, en très gros (anglais, ou français à traduire)
-    .francais, .prononciation, .consigne   traduction, aide à la prononciation, consigne courte
-    .rangee-ecoute      rangée des boutons d'écoute ; .bouton-ecoute : bouton icône et texte
-    .reponses           colonne des .choix d'une carte à choix
-    .retour             zone du message après une réponse (aria-live) ; .message : le message
-    .aide-reponse, .reponse-en   « La bonne réponse : » et l'anglais montré après une erreur
+  Séance (écran .seance, sans barre d'onglets) et cartes :
+    .seance-haut        en-tête : la croix ronde .fermer puis la .barre de progression
+    .carte-seance       le corps d'une carte (data-carte = type, data-element = élément) : un .surtitre, la
+                        .carte-mot, les réponses, puis le .retour tout en bas
+    .carte-mot          avec .carte : la carte teintée du mot, centrée (.vedette, .prononciation, .francais,
+                        .rangee-ecoute)
+    .vedette            le texte principal, en très gros, borné par la largeur de l'écran ; .vedette-fr : la
+                        variante un peu plus petite pour le français à traduire ou à remettre dans l'ordre
+    .francais, .prononciation, .consigne   traduction, aide à la prononciation (italique), consigne courte
+    .rangee-ecoute      rangée des boutons d'écoute : .bouton-son (gros bouton rond plein, 68 px ;
+                        .bouton-son-grand : 96 px, carte Écouter) et .bouton-tortue (rond bordé, 56 px)
+    .reponses           colonne des .choix d'une carte à choix : texte à gauche ; choisi = contour d'accent et
+                        fond teinté ; après la réponse, le juste en vert avec une coche, le choix pas tout à fait
+                        en ambre, les autres effacés
+    .retour             zone du retour (aria-live), en bas : un .bandeau (.etat-juste ou .etat-faux) avec
+                        .bandeau-message (coche quand c'est juste), au besoin .bonne-reponse (.aide-reponse,
+                        .reponse-en), puis « Suivant » ; .message : message calme (« Je t'écoute »)
     .bouton-suivant     avec .bouton : bouton plein « Suivant » ou « Valider » (grisé quand inactif)
-    .phrase-ordre, .banque, .mot   carte à remettre dans l'ordre : la phrase, les mots à placer, un mot
-    .micro              gros bouton rond du micro
+    .phrase-ordre, .banque, .mot   remettre dans l'ordre : la ligne pointillée des mots placés, les mots à placer,
+                        un mot en pastille (56 px de haut, contour)
+    .micro              gros bouton rond du micro (88 px au moins) ; .micro-ecoute : pendant l'écoute, anneau
+                        d'accent (immobile si le téléphone demande moins d'animations)
+
+  Fin de séance (écran .fin, sans barre d'onglets) :
+    .fin-haut, .fin-medaille, .titre-fin   la coche dans un rond d'accent et le grand titre
+    .tuiles / .tuile    le nombre de mots découverts (absente s'il n'y en a aucun)
+    .fin-boutons        « Continuer » et « C'est bon pour aujourd'hui », en bas de l'écran
 
   Aller plus loin (écran .plus) :
     .theme, .lecons, .lecon   un thème (avec .carte), sa liste de leçons, une leçon ; .lecon-faite,
                         .lecon-en-cours, .lecon-a-venir selon l'état ; .lecon-titre, .lecon-etat, .coche
 
-  Fin de séance (écran .fin) :
+  Listes de mots (fin de séance, et « Mes mots ») :
     .nouveautes, .nouveaute, .nouveaute-textes, .nouveaute-en   la liste de ce qu'elle a découvert
     (aussi utilisée par « Mes mots », écran .mots, avec .mots-lecon pour le titre d'une leçon)
 */
@@ -453,8 +468,8 @@ button {
 .bandeau {
   display: flex;
   flex-direction: column;
-  gap: var(--espace-3);
-  padding: var(--espace-3);
+  gap: 0.75rem;
+  padding: var(--espace-3) 0.75rem;
   border: 2px solid transparent;
   border-radius: var(--rayon);
   font-weight: 700;
@@ -752,17 +767,18 @@ button {
 /* Séance */
 
 .seance {
-  gap: var(--espace-3);
+  gap: 1.1rem;
 }
 
 .seance-haut {
   display: flex;
   align-items: center;
-  gap: var(--espace-3);
+  gap: 0.75rem;
 }
 
 .seance-haut .barre {
   flex: 1 1 auto;
+  height: 12px;
 }
 
 .fermer {
@@ -776,22 +792,38 @@ button {
   height: 22px;
 }
 
+/* Le corps de la carte : surtitre, carte du mot, réponses, puis le retour tout en bas. */
 .carte-seance {
+  display: flex;
   flex: 1 1 auto;
-  align-items: stretch;
+  flex-direction: column;
+  gap: var(--espace-3);
+}
+
+.carte-seance > .surtitre {
+  margin-bottom: calc(-1 * var(--espace-2));
+}
+
+.carte-mot {
+  align-items: center;
+  gap: var(--espace-2);
+  padding: 1.4rem 0.75rem 1.25rem;
+  border-radius: var(--rayon-grand);
   text-align: center;
 }
 
+/* Le mot en très gros, borné par la largeur de l'écran : un mot long tient sur sa ligne à 320 px. */
 .vedette {
-  font-size: 1.8rem;
-  line-height: 1.2;
+  font-size: clamp(1rem, 9.5vw, 1.8rem);
+  line-height: 1.15;
   font-weight: 800;
   letter-spacing: -0.01em;
 }
 
-.francais {
-  font-size: 1.2rem;
-  font-weight: 600;
+/* Le français à traduire ou à remettre en anglais : des mots plus longs, un peu moins gros. */
+.vedette-fr {
+  font-size: clamp(1rem, 7.5vw, 1.5rem);
+  line-height: 1.25;
 }
 
 .prononciation {
@@ -800,67 +832,178 @@ button {
   font-weight: 600;
 }
 
+.francais {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
 .consigne {
   color: var(--texte-doux);
   font-weight: 600;
+  text-align: center;
 }
 
 .rangee-ecoute {
   display: flex;
+  align-items: center;
   justify-content: center;
-  gap: var(--espace-2);
+  gap: 0.75rem;
+  margin-top: var(--espace-2);
 }
 
-.bouton-ecoute {
-  flex: 1 1 auto;
-  flex-direction: row;
-  gap: var(--espace-2);
-  width: auto;
+.bouton-son,
+.bouton-tortue {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 50%;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    transform 150ms ease;
 }
 
+.bouton-son:active:not(:disabled),
+.bouton-tortue:active {
+  transform: scale(0.94);
+}
+
+.bouton-son {
+  width: 68px;
+  height: 68px;
+  border: none;
+  background: var(--accent);
+  color: var(--sur-accent);
+  box-shadow: var(--ombre-accent);
+}
+
+.bouton-son .icone {
+  width: 30px;
+  height: 30px;
+}
+
+.bouton-son-grand {
+  width: 96px;
+  height: 96px;
+}
+
+.bouton-son-grand .icone {
+  width: 42px;
+  height: 42px;
+}
+
+.bouton-son:disabled {
+  background: var(--bordure);
+  color: var(--texte-doux);
+  box-shadow: none;
+  cursor: default;
+}
+
+.bouton-tortue {
+  width: 56px;
+  height: 56px;
+  border: 2px solid var(--contour);
+  background: var(--fond);
+  color: var(--accent-fonce);
+}
+
+.bouton-tortue .icone {
+  width: 28px;
+  height: 28px;
+}
+
+/* Les réponses : de grandes lignes arrondies, le texte à gauche, la coche du choix juste au bout. */
 .reponses {
   display: flex;
   flex-direction: column;
-  gap: 0.7rem;
+  gap: 0.75rem;
 }
 
 .reponses .choix {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espace-2);
   min-height: 64px;
-  font-size: 1.05rem;
+  padding: var(--espace-2) 0.75rem;
+  text-align: left;
 }
 
-.choix:disabled {
+.reponses .choix .icone {
+  width: 1.3em;
+  height: 1.3em;
+}
+
+/* Choisie (Traduire) : contour d'accent et fond teinté, plus gras. */
+.reponses .choix[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--carte);
+  color: var(--texte);
+  font-weight: 800;
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* Après la réponse : les autres choix s'effacent, le juste (vert, coche) et le choix pas tout à fait (ambre) restent nets. */
+.reponses .choix:disabled {
+  border-color: var(--bordure);
   color: var(--texte-doux);
+  font-weight: 600;
 }
 
-.choix.etat-juste:disabled {
+.reponses .choix.etat-juste,
+.reponses .choix.etat-juste:disabled {
   border-color: var(--juste-trait);
+  background: var(--juste-fond);
   color: var(--juste-texte);
+  font-weight: 800;
+  box-shadow: none;
 }
 
-.choix.etat-faux:disabled {
+.reponses .choix.etat-faux,
+.reponses .choix.etat-faux:disabled {
   border-color: var(--faux-trait);
+  background: var(--faux-fond);
   color: var(--faux-texte);
+  font-weight: 800;
+  box-shadow: none;
 }
 
+/* Le retour : en bas de la carte, dans le cours de la page (il ne couvre jamais les réponses). */
 .retour {
   display: flex;
   flex-direction: column;
   gap: var(--espace-3);
+  margin-top: auto;
 }
 
 .retour:empty {
   display: none;
 }
 
-.message {
+.bandeau-message {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-2);
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+
+.bandeau-message .icone {
+  width: 1.3em;
+  height: 1.3em;
+}
+
+.bonne-reponse {
   display: flex;
   flex-direction: column;
-  gap: var(--espace-1);
-  padding: var(--espace-3);
-  border: 2px solid var(--bordure);
-  border-radius: var(--rayon-bouton);
-  font-weight: 700;
+  gap: 2px;
 }
 
 .aide-reponse {
@@ -868,8 +1011,16 @@ button {
 }
 
 .reponse-en {
-  font-size: 1.2rem;
+  font-size: 1.1rem;
   font-weight: 800;
+}
+
+/* « Je t'écoute » : un message calme, sans cadre. */
+.message {
+  padding: var(--espace-2);
+  color: var(--accent-fonce);
+  font-weight: 700;
+  text-align: center;
 }
 
 .bouton-suivant {
@@ -886,42 +1037,58 @@ button {
   color: var(--texte-doux);
 }
 
+/* Remettre dans l'ordre : les mots placés sur une ligne pointillée (qui garde sa hauteur, vide), les autres dessous. */
 .phrase-ordre,
 .banque {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
   gap: var(--espace-2);
   min-height: calc(56px + 2 * var(--espace-2));
   padding: var(--espace-2);
-  border-radius: var(--rayon-bouton);
 }
 
 .phrase-ordre {
-  border: 2px dashed var(--texte-doux);
+  border-bottom: 2px dashed var(--contour);
 }
 
-.phrase-ordre.etat-juste,
+.phrase-ordre.etat-juste {
+  border: 2px solid var(--juste-trait);
+  border-radius: var(--rayon-bouton);
+}
+
 .phrase-ordre.etat-faux {
-  border-style: solid;
+  border: 2px solid var(--faux-trait);
+  border-radius: var(--rayon-bouton);
 }
 
 .mot {
   width: auto;
   max-width: 100%;
+  min-height: 56px;
+  padding: var(--espace-1) 1.1rem;
   border-radius: 999px;
 }
 
-.mot:disabled {
-  color: inherit;
-  border-color: currentColor;
+.phrase-ordre .mot {
+  border-color: var(--accent);
+  background: var(--carte);
 }
 
+.mot:disabled {
+  border-color: currentColor;
+  background: transparent;
+  color: inherit;
+}
+
+/* Dire : le gros micro rond ; pendant l'écoute, un anneau d'accent qui respire doucement. */
 .micro {
   align-self: center;
   width: 6rem;
+  min-width: 88px;
   height: 6rem;
-  min-height: 6rem;
+  min-height: 88px;
   border-color: var(--accent);
   border-radius: 50%;
   background: var(--accent);
@@ -941,7 +1108,68 @@ button {
   box-shadow: none;
 }
 
+.micro.micro-ecoute,
+.micro.micro-ecoute:disabled {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--sur-accent);
+  box-shadow:
+    0 0 0 6px var(--fond),
+    0 0 0 10px var(--accent);
+  animation: micro-ecoute 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes micro-ecoute {
+  from {
+    box-shadow:
+      0 0 0 5px var(--fond),
+      0 0 0 9px var(--accent);
+  }
+  to {
+    box-shadow:
+      0 0 0 10px var(--fond),
+      0 0 0 14px var(--accent);
+  }
+}
+
 /* Fin de séance */
+
+.fin-haut {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--espace-3);
+  padding-top: var(--espace-3);
+  text-align: center;
+}
+
+.fin-medaille {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--sur-accent);
+  box-shadow: var(--ombre-accent);
+}
+
+.fin-medaille .icone {
+  width: 44px;
+  height: 44px;
+}
+
+.titre-fin {
+  font-size: clamp(1.25rem, 9vw, 1.9rem);
+}
+
+.fin-boutons {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: auto;
+}
 
 .nouveautes {
   display: flex;

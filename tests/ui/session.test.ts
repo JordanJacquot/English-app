@@ -789,4 +789,151 @@ describe('écran de fin', () => {
     await playToEnd();
     expect(root.textContent).not.toContain('tous les mots du programme');
   });
+
+  it('une tuile montre combien de mots ont été découverts, rien quand il n’y en a aucun', async () => {
+    await open([card('discover', HELLO), card('discover', GOODBYE)]);
+    await playToEnd();
+    expect(root.querySelector('.fin .tuile-nombre')!.textContent).toBe('2');
+    expect(root.querySelector('.fin .tuile-nom')!.textContent).toBe(T.done.discovered(2));
+
+    document.body.innerHTML = '<div id="app"></div>';
+    root = document.getElementById('app')!;
+    await open([card('recognize', HELLO)], { ...emptyProgress(), items: { [HELLO.id]: dueState(2) } });
+    await playToEnd();
+    expect(onDone()).toBe(true);
+    expect(root.querySelector('.fin .tuile')).toBeNull();
+  });
+});
+
+describe('dessin de la séance', () => {
+  const surtitle = (): string | null | undefined => root.querySelector('[data-carte] .surtitre')?.textContent;
+  const learnedAll = (): Progress => ({
+    ...emptyProgress(),
+    items: { [HELLO.id]: dueState(3), [HOW.id]: dueState(3), [FINE.id]: dueState(3) },
+  });
+
+  it('ni la séance ni l’écran de fin n’affichent la barre d’onglets', async () => {
+    await open([card('discover', HELLO), card('recognize', HELLO)]);
+    expect(root.querySelector('.onglets')).toBeNull();
+    button('Suivant').click();
+    await flush();
+    expect(root.querySelector('.onglets')).toBeNull();
+    await playToEnd();
+    expect(onDone()).toBe(true);
+    expect(root.querySelector('.onglets')).toBeNull();
+  });
+
+  it('la croix est dans l’en-tête, avec la barre de progression', async () => {
+    await open([card('discover', HELLO)]);
+    const close = button(T.session.close);
+    expect(close.closest('header.seance-haut')).not.toBeNull();
+    expect(close.querySelector('svg[data-icone="close"]')).not.toBeNull();
+    expect(root.querySelector('header.seance-haut .barre')).not.toBeNull();
+  });
+
+  it('chaque type de carte affiche son surtitre', async () => {
+    expect(HELLO.kind).toBe('word');
+    expect(HOW.kind).toBe('phrase');
+    const cases: [Card, string][] = [
+      [card('discover', HELLO), T.cards.titles.discover.word],
+      [card('discover', HOW), T.cards.titles.discover.phrase],
+      [card('recognize', HELLO), T.cards.titles.recognize.word],
+      [card('recognize', HOW), T.cards.titles.recognize.phrase],
+      [card('listen', FINE), T.cards.titles.listen],
+      [card('translate', HELLO), T.cards.titles.translate],
+      [card('order', HOW), T.cards.titles.order],
+      [card('speak', HELLO), T.cards.titles.speak],
+    ];
+    await open(
+      cases.map(([c]) => c),
+      learnedAll(),
+    );
+    const seen: string[] = [];
+    for (const [c, title] of cases) {
+      expect(shown()).toEqual({ type: c.type, item: c.item });
+      expect(surtitle(), `${c.type}:${c.item.id}`).toBe(title);
+      seen.push(title);
+      await answerShown(true);
+      button('Suivant').click();
+      await flush();
+    }
+    expect(onDone()).toBe(true);
+    expect(seen).toHaveLength(8);
+  });
+
+  it('le mot est dans une carte teintée, et les choix en dessous, hors de cette carte', async () => {
+    await open([card('recognize', HELLO)], learnedAll());
+    const tinted = root.querySelector('[data-carte] .carte')!;
+    expect(tinted.querySelector('.vedette')!.textContent).toBe('Hello');
+    expect(tinted.querySelector('.choix')).toBeNull();
+    expect(choiceButtons()).toHaveLength(3);
+  });
+
+  it('après une réponse, le choix juste porte une coche, et lui seul', async () => {
+    await open([card('recognize', HELLO), card('translate', FINE)], learnedAll());
+    expect(root.querySelector('[data-carte] svg[data-icone="check"]')).toBeNull();
+    choice('Au revoir').click();
+    expect(choice('Bonjour').querySelector('svg[data-icone="check"]')).not.toBeNull();
+    expect(root.querySelectorAll('[data-carte] .choix svg[data-icone="check"]')).toHaveLength(1);
+    button('Suivant').click();
+    await flush();
+    choice(FINE.en).click();
+    expect(root.querySelector('[data-carte] .choix svg[data-icone="check"]')).toBeNull();
+    button('Valider').click();
+    expect(choice(FINE.en).querySelector('svg[data-icone="check"]')).not.toBeNull();
+    expect(root.querySelectorAll('[data-carte] .choix svg[data-icone="check"]')).toHaveLength(1);
+  });
+
+  it('le retour est un bandeau qui contient le message et « Suivant »', async () => {
+    await open([card('recognize', HELLO), card('recognize', FINE)], learnedAll());
+    choice('Bonjour').click();
+    let band = root.querySelector<HTMLElement>('[data-carte] .bandeau')!;
+    expect(band.classList.contains('etat-juste')).toBe(true);
+    expect(T.session.right.some((m) => (band.textContent ?? '').includes(m))).toBe(true);
+    expect(band.contains(button('Suivant'))).toBe(true);
+    expect(band.closest('[aria-live="polite"]')).not.toBeNull();
+    button('Suivant').click();
+    await flush();
+
+    choice('Bonjour').click();
+    band = root.querySelector<HTMLElement>('[data-carte] .bandeau')!;
+    expect(band.classList.contains('etat-faux')).toBe(true);
+    expect(band.textContent).toContain(T.session.wrong);
+    expect(band.textContent).toContain(T.cards.rightAnswer);
+    expect(band.textContent).toContain(FINE.en);
+    expect(band.contains(button('Suivant'))).toBe(true);
+    // Le bandeau vient après les choix, jamais par-dessus.
+    const last = choiceButtons().at(-1)!;
+    expect(last.compareDocumentPosition(band) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('remettre dans l’ordre et dire : le retour est aussi un bandeau avec « Suivant »', async () => {
+    await open([card('order', HOW), card('speak', HELLO)], learnedAll());
+    await answerShown(true);
+    let band = root.querySelector<HTMLElement>('[data-carte] .bandeau')!;
+    expect(band.classList.contains('etat-juste')).toBe(true);
+    expect(band.contains(button('Suivant'))).toBe(true);
+    button('Suivant').click();
+    await flush();
+
+    await answerShown(true);
+    band = root.querySelector<HTMLElement>('[data-carte] .bandeau')!;
+    expect(band.classList.contains('etat-juste')).toBe(true);
+    expect(band.textContent).toContain(T.cards.spokeWell);
+    expect(band.contains(button('Suivant'))).toBe(true);
+  });
+
+  it('dire : le micro montre qu’il écoute, puis ne le montre plus', async () => {
+    await open([card('speak', HELLO)], learnedAll());
+    let hear: (h: string[] | null) => void = () => {};
+    voice.listen = () => new Promise((r) => (hear = r));
+    const mic = button(T.cards.mic);
+    expect(mic.classList.contains('micro-ecoute')).toBe(false);
+    mic.click();
+    await flush();
+    expect(mic.classList.contains('micro-ecoute')).toBe(true);
+    hear([]);
+    await flush();
+    expect(mic.classList.contains('micro-ecoute')).toBe(false);
+  });
 });

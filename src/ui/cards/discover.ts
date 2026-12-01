@@ -1,7 +1,8 @@
 import type { Card } from '../../core/session';
 import type { App } from '../app';
 import { el, fr } from '../dom';
-import { listenButton, listenRow, say, showNext, slowButton } from './parts';
+import { T } from '../texts';
+import { listenRow, say, showNext, slowButton, soundButton, surtitle, wordCard } from './parts';
 
 /** Découvrir : l'anglais en gros, le français, l'aide à la prononciation ; le son part tout seul. */
 export function render(
@@ -14,10 +15,13 @@ export function render(
   const { item } = card;
   const zone = el('div', { class: 'retour' });
   root.append(
-    el('p', { class: 'vedette', text: item.en, attrs: { lang: 'en' } }),
-    el('p', { class: 'francais', text: fr(item.fr) }),
-    el('p', { class: 'prononciation', text: item.say }),
-    listenRow(listenButton(app, item.en), slowButton(app, item.en)),
+    surtitle(T.cards.titles.discover[item.kind]),
+    wordCard([
+      el('p', { class: 'vedette', text: item.en, attrs: { lang: 'en' } }),
+      el('p', { class: 'prononciation', text: item.say }),
+      el('p', { class: 'francais', text: fr(item.fr) }),
+      listenRow(soundButton(app, item.en), slowButton(app, item.en)),
+    ]),
     zone,
   );
   // Une découverte compte toujours comme réussie, notée quand elle passe à la suite. Le focus est donné sans faire

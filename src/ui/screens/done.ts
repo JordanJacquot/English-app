@@ -1,6 +1,7 @@
 import { currentLesson, planDaily, planLesson, type SessionPlan } from '../../core/session';
 import type { App, ScreenOf } from '../app';
 import { button, el } from '../dom';
+import { icon } from '../icons';
 import { pick, T } from '../texts';
 import { wordLine } from '../cards/parts';
 
@@ -11,14 +12,18 @@ function nextPlan(app: App, done: SessionPlan): SessionPlan {
   return planDaily(app.progress, app.today(), app.rng);
 }
 
-/** Fin de séance : félicitations, ce qu'elle a découvert, puis continuer ou s'arrêter là. */
+/**
+ * Fin de séance : félicitations, le nombre de mots découverts, leur liste, puis continuer ou s'arrêter là.
+ * Pas de barre d'onglets ici : les deux boutons du bas sont les seules suites.
+ */
 export function render(app: App, root: HTMLElement, screen: ScreenOf<'done'>): void {
   const { newItems } = screen;
-  const programDone = newItems.length > 0 && currentLesson(app.progress) === null;
+  const count = newItems.length;
+  const programDone = count > 0 && currentLesson(app.progress) === null;
   const following = nextPlan(app, screen.plan);
 
   const list =
-    newItems.length > 0 &&
+    count > 0 &&
     el('section', { class: 'carte' }, [
       el('h2', { class: 'sous-titre', text: T.done.newToday }),
       el(
@@ -30,14 +35,27 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'done'>): v
 
   root.append(
     el('main', { class: 'ecran fin' }, [
-      el('h1', { class: 'titre', text: pick(T.done.cheers, app.rng) }),
+      el('header', { class: 'fin-haut' }, [
+        el('span', { class: 'fin-medaille' }, [icon('check')]),
+        el('h1', { class: 'titre titre-fin', text: pick(T.done.cheers, app.rng) }),
+      ]),
       programDone && el('p', { class: 'bravo', text: T.done.programDone }),
-      list,
-      following.cards.length > 0 &&
-        button({ class: 'bouton bouton-principal' }, () => app.go({ name: 'session', plan: following }), [
-          el('span', { class: 'bouton-titre', text: T.done.continue }),
+      count > 0 &&
+        el('div', { class: 'tuiles' }, [
+          el('div', { class: 'tuile' }, [
+            el('p', { class: 'tuile-nombre', text: String(count) }),
+            el('p', { class: 'tuile-nom', text: T.done.discovered(count) }),
+          ]),
         ]),
-      button({ class: 'bouton bouton-secondaire', text: T.done.stop }, () => app.go({ name: 'home' })),
+      list,
+      el('div', { class: 'fin-boutons' }, [
+        following.cards.length > 0 &&
+          button({ class: 'bouton bouton-principal' }, () => app.go({ name: 'session', plan: following }), [
+            el('span', { class: 'bouton-titre', text: T.done.continue }),
+            icon('arrow'),
+          ]),
+        button({ class: 'bouton bouton-secondaire', text: T.done.stop }, () => app.go({ name: 'home' })),
+      ]),
     ]),
   );
 }

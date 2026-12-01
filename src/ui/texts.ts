@@ -117,9 +117,15 @@ export const T = {
     mic: 'Parler',
     next: 'Suivant',
     validate: 'Valider',
-    recognizeAsk: 'Que veut dire :',
-    listenAsk: 'Écoute, puis choisis ce que ça veut dire.',
-    translateAsk: 'Comment dire en anglais :',
+    /** Surtitre de chaque carte, au-dessus du mot ; selon que l'élément est un mot ou une phrase. */
+    titles: {
+      discover: { word: 'Nouveau mot', phrase: 'Nouvelle phrase' },
+      recognize: { word: 'Que veut dire ce mot ?', phrase: 'Que veut dire cette phrase ?' },
+      listen: 'Écoute et choisis',
+      translate: 'Comment dit-on ?',
+      order: "Remets dans l'ordre",
+      speak: 'À toi de le dire',
+    },
     orderAsk: 'Touche les mots dans le bon ordre.',
     orderSentence: 'Ta phrase',
     orderWords: 'Les mots à placer',
@@ -140,7 +146,9 @@ export const T = {
       "Super travail aujourd'hui !",
       "Quel beau moment d'anglais !",
     ],
-    newToday: 'Ce que tu as découvert :',
+    /** Libellé de la tuile, sous le nombre de mots découverts pendant la séance. */
+    discovered: (n: number): string => (n === 1 ? 'mot découvert' : 'mots découverts'),
+    newToday:'Ce que tu as découvert :',
     /** Quand tout le programme vient d'être fini. */
     programDone: 'Tu as découvert tous les mots du programme ! Tu peux continuer à les revoir quand tu veux.',
     continue: 'Continuer',

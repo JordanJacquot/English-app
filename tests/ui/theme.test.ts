@@ -232,6 +232,8 @@ describe('feuille de style', () => {
     // Sur la carte d'accent, l'anneau de focus prend la couleur du texte de la carte.
     ['vedette-texte', 'vedette-fond'],
     ['accent', 'fond'],
+    // Le gros bouton rond d'écoute, plein d'accent, dans la carte teintée du mot.
+    ['accent', 'carte'],
     ['juste-trait', 'fond'],
     ['juste-trait', 'carte'],
     ['faux-trait', 'fond'],

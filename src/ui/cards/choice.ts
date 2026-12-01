@@ -2,7 +2,7 @@ import type { Card } from '../../core/session';
 import type { App } from '../app';
 import { button, el, fr } from '../dom';
 import { T } from '../texts';
-import { feedbackZone, listenButton, listenRow, say, showResult } from './parts';
+import { feedbackZone, listenRow, markRight, say, showResult, soundButton, surtitle, wordCard } from './parts';
 
 /**
  * Les trois cartes à choix. Reconnaître : l'anglais affiché et dit. Écouter : l'anglais dit, caché. Pour les deux,
@@ -48,7 +48,7 @@ export function render(
     const correct = text === right;
     choices.forEach((b, i) => {
       b.disabled = true;
-      if (card.choices[i] === right) b.classList.add('etat-juste');
+      if (card.choices[i] === right) markRight(b);
       else if (card.choices[i] === text) b.classList.add('etat-faux');
     });
     validate?.remove();
@@ -59,13 +59,15 @@ export function render(
   const question =
     card.type === 'recognize'
       ? [
-          el('p', { class: 'consigne', text: T.cards.recognizeAsk }),
-          el('p', { class: 'vedette', text: item.en, attrs: { lang: 'en' } }),
-          listenRow(listenButton(app, item.en)),
+          surtitle(T.cards.titles.recognize[item.kind]),
+          wordCard([el('p', { class: 'vedette', text: item.en, attrs: { lang: 'en' } }), listenRow(soundButton(app, item.en))]),
         ]
       : card.type === 'listen'
-        ? [el('p', { class: 'consigne', text: T.cards.listenAsk }), listenRow(listenButton(app, item.en, T.cards.listenAgain))]
-        : [el('p', { class: 'consigne', text: T.cards.translateAsk }), el('p', { class: 'vedette', text: fr(item.fr) })];
+        ? [
+            surtitle(T.cards.titles.listen),
+            wordCard([listenRow(soundButton(app, item.en, T.cards.listenAgain, true))]),
+          ]
+        : [surtitle(T.cards.titles.translate), wordCard([el('p', { class: 'vedette vedette-fr', text: fr(item.fr) })])];
 
   root.append(...question, el('div', { class: 'reponses' }, choices));
   if (validate) root.append(validate);

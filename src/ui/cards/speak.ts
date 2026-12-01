@@ -4,7 +4,7 @@ import type { App } from '../app';
 import { button, el, fr } from '../dom';
 import { icon } from '../icons';
 import { T } from '../texts';
-import { feedbackZone, listenButton, listenRow, showNext } from './parts';
+import { band, feedbackZone, listenRow, showNext, soundButton, surtitle, wordCard } from './parts';
 
 /** Essais au micro avant de passer à la suite, quoi qu'il arrive. */
 const ATTEMPTS = 2;
@@ -31,7 +31,7 @@ export function render(
 ): void {
   const { item } = card;
   const zone = feedbackZone();
-  const listen = listenButton(app, item.en);
+  const listen = soundButton(app, item.en);
   let attempts = 0;
 
   /** Redit le modèle ; se résout à la fin du son, ou au bout de REPLAY_MAX si la voix ne le dit jamais. */
@@ -49,12 +49,14 @@ export function render(
     async () => {
       if (mic.disabled) return;
       mic.disabled = true;
+      mic.classList.add('micro-ecoute');
       // Pendant l'écoute, le téléphone ne doit rien dire : le micro l'entendrait.
       listen.disabled = true;
       zone.replaceChildren(el('p', { class: 'message', text: T.cards.listening }));
       const heard = await app.voice.listen();
       // Carte quittée pendant l'écoute : plus rien à faire.
       if (!root.isConnected) return;
+      mic.classList.remove('micro-ecoute');
       listen.disabled = false;
       if (heard === null) {
         zone.replaceChildren();
@@ -63,14 +65,13 @@ export function render(
       }
       attempts++;
       const ok = matchesSpoken(item.en, heard);
-      zone.replaceChildren(
-        el('p', { class: `message ${ok ? 'etat-juste' : 'etat-faux'}`, text: ok ? T.cards.spokeWell : T.cards.spokeAlmost }),
-      );
+      const shown = band(ok, ok ? T.cards.spokeWell : T.cards.spokeAlmost);
+      zone.replaceChildren(shown);
       if (ok || attempts >= ATTEMPTS) {
         if (!ok) void replay();
         mic.remove();
         onAnswer(true);
-        showNext(zone, onNext);
+        showNext(shown, onNext);
       } else {
         // Le micro revient seulement une fois le modèle redit, pour ne pas entendre la voix du téléphone.
         await replay();
@@ -81,10 +82,13 @@ export function render(
   );
 
   root.append(
-    el('p', { class: 'vedette', text: item.en, attrs: { lang: 'en' } }),
-    el('p', { class: 'francais', text: fr(item.fr) }),
-    el('p', { class: 'prononciation', text: item.say }),
-    listenRow(listen),
+    surtitle(T.cards.titles.speak),
+    wordCard([
+      el('p', { class: 'vedette', text: item.en, attrs: { lang: 'en' } }),
+      el('p', { class: 'prononciation', text: item.say }),
+      el('p', { class: 'francais', text: fr(item.fr) }),
+      listenRow(listen),
+    ]),
     el('p', { class: 'consigne', text: T.cards.speakAsk }),
     mic,
     zone,
