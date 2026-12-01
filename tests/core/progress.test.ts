@@ -106,6 +106,32 @@ describe('repair', () => {
     expect(Object.keys(repair(raw).items)).toEqual(['ok']);
   });
 
+  it('ramène known à false sous le niveau 5', () => {
+    const raw = {
+      ...sample(),
+      items: { x: { level: 2, due: '2026-12-05', known: true } },
+    };
+    expect(repair(raw).items.x).toEqual({ level: 2, due: '2026-12-05', known: false });
+  });
+
+  it('garde un niveau 5 avec known à false ou à true', () => {
+    const raw = {
+      ...sample(),
+      items: {
+        a: { level: 5, due: '2026-12-05', known: false },
+        b: { level: 5, due: '2026-12-05', known: true },
+      },
+    };
+    const p = repair(raw);
+    expect(p.items.a.known).toBe(false);
+    expect(p.items.b.known).toBe(true);
+  });
+
+  it('retire un niveau qui n\'est pas un entier', () => {
+    const raw = { ...sample(), items: { x: { level: 2.5, due: '2026-12-05', known: false } } };
+    expect(repair(raw).items).toEqual({});
+  });
+
   it('remet les réglages par défaut si absents ou inconnus', () => {
     const { settings: _s, ...sansReglages } = sample();
     expect(repair(sansReglages).settings).toEqual(emptyProgress().settings);

@@ -61,7 +61,7 @@ function repairItem(v: unknown): ItemState | null {
   const { level, due, known } = v;
   if (typeof level !== 'number' || !Number.isInteger(level) || level < 1 || level > 5) return null;
   if (!isDay(due)) return null;
-  return { level: level as ItemState['level'], due, known: known === true };
+  return { level: level as ItemState['level'], due, known: level === 5 && known === true };
 }
 
 function uniqueStrings(v: unknown, keep: (s: unknown) => boolean): string[] {
