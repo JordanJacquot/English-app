@@ -45,8 +45,8 @@ describe('constantes', () => {
     expect([MATCH_PAIRS, MEMORY_PAIRS, MATCH_UNLOCK, MEMORY_UNLOCK]).toEqual([5, 4, 12, 8]);
   });
 
-  it('aucun nouveau type ouvert tant que ses écrans ne sont pas faits', () => {
-    expect(ENABLED_TYPES).toEqual([]);
+  it('ouverts : les trois cartes notées dont les écrans sont faits, pas encore les jeux', () => {
+    expect(ENABLED_TYPES).toEqual(['truefalse', 'gap', 'spell']);
   });
 });
 

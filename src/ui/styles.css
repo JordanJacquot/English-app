@@ -90,6 +90,14 @@
                         un mot en pastille (56 px de haut, contour)
     .micro              gros bouton rond du micro (88 px au moins) ; .micro-ecoute : pendant l'écoute, anneau
                         d'accent (immobile si le téléphone demande moins d'animations)
+    .passer             avec .lien : « Passer » sous les réponses des nouveaux exercices
+    .veut-dire, .affirmation, .vrai-faux, .rappel   vrai ou faux : « veut dire », le français montré sur une
+                        ligne claire, les deux gros boutons (avec .reponses), le rappel de la bonne traduction
+    .phrase-trou, .trou, .mot-trouve   mot manquant : la phrase, la case vide soulignée, le mot retrouvé
+    .cases, .case, .case-remplie, .case-espace, .case-apostrophe   épeler : les cases du mot (48 px au moins)
+    .lettres, .lettre, .lettre-posee   épeler : les tuiles de lettres (48 px au moins) ; posée = invisible
+    .intro, .intro-carte, .intro-dessin, .intro-bas   l'écran « Nouveau jeu » (data-intro = le type), à la place
+                        d'une carte : surtitre, dessin, nom, une phrase, « J'ai compris »
 
   Fin de séance (écran .fin, sans barre d'onglets) :
     .fin-haut, .fin-medaille, .titre-fin   la coche dans un rond d'accent et le grand titre
@@ -1135,6 +1143,177 @@ button {
       0 0 0 10px var(--fond),
       0 0 0 14px var(--accent);
   }
+}
+
+/* Le lien discret « Passer » des nouveaux exercices, centré sous les réponses. */
+.passer {
+  align-self: center;
+}
+
+/* Vrai ou faux : « veut dire », le français montré sur une ligne claire, deux gros boutons côte à côte
+   (l'un sous l'autre quand la place manque). */
+.veut-dire {
+  color: var(--texte-doux);
+  font-weight: 600;
+}
+
+.affirmation {
+  max-width: 100%;
+  padding: var(--espace-2) var(--espace-3);
+  border-radius: var(--rayon-petit);
+  background: var(--fond);
+  font-size: 1.3rem;
+  line-height: 1.25;
+  font-weight: 800;
+}
+
+.reponses.vrai-faux {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.reponses.vrai-faux .choix {
+  flex: 1 1 6rem;
+  width: auto;
+  justify-content: center;
+  min-height: 72px;
+  font-size: 1.2rem;
+  text-align: center;
+}
+
+.rappel {
+  font-weight: 600;
+}
+
+/* Mot manquant : une case vide soulignée de largeur fixe ; après la réponse, le mot retrouvé souligné. */
+.trou {
+  display: inline-block;
+  width: 3.2em;
+  height: 1em;
+  margin: 0 0.1em;
+  border-bottom: 3px solid var(--accent);
+  border-radius: 6px 6px 0 0;
+  background: var(--fond);
+  vertical-align: baseline;
+}
+
+.mot-trouve {
+  color: var(--accent-fonce);
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 0.15em;
+}
+
+/* Épeler : les cases du mot (l'espace et l'apostrophe déjà en place, à part), puis les tuiles de lettres. */
+.cases,
+.lettres {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+}
+
+.cases {
+  gap: 0.4rem;
+  padding: var(--espace-2);
+  border: 2px solid transparent;
+  border-radius: var(--rayon-bouton);
+}
+
+.lettres {
+  gap: var(--espace-2);
+}
+
+.case {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: max(48px, 1.9rem);
+  height: max(56px, 2.3rem);
+  padding: 0;
+  border: 2px solid var(--contour);
+  border-bottom-width: 4px;
+  border-radius: var(--rayon-petit);
+  background: var(--fond);
+  color: var(--texte);
+  font: inherit;
+  font-size: 1.2rem;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.case:disabled {
+  cursor: default;
+}
+
+.case-remplie {
+  border-color: var(--accent);
+  background: var(--carte);
+}
+
+.case-espace {
+  width: 1rem;
+}
+
+.case-apostrophe {
+  color: var(--texte-doux);
+  font-size: 1.4rem;
+  font-weight: 800;
+}
+
+.cases.etat-juste .case,
+.cases.etat-faux .case {
+  border-color: currentColor;
+  background: transparent;
+  color: inherit;
+}
+
+.cases.etat-juste .case-apostrophe,
+.cases.etat-faux .case-apostrophe {
+  color: inherit;
+}
+
+.lettre {
+  width: auto;
+  min-width: max(48px, 2.2rem);
+  min-height: 56px;
+  padding: var(--espace-1) var(--espace-2);
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+
+/* Une tuile posée garde sa place, invisible : les autres ne bougent pas. */
+.lettre-posee {
+  visibility: hidden;
+}
+
+/* « Nouveau jeu » : le dessin dans un rond clair, le nom, une phrase, puis « J'ai compris » en bas. */
+.intro-carte {
+  align-items: center;
+  padding: 1.5rem 1rem;
+  text-align: center;
+}
+
+.intro-dessin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  background: var(--fond);
+  color: var(--accent-fonce);
+}
+
+.intro-dessin .icone {
+  width: 60px;
+  height: 60px;
+}
+
+.intro-bas {
+  margin-top: auto;
 }
 
 /* Fin de séance */

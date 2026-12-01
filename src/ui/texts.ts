@@ -127,7 +127,22 @@ export const T = {
       translate: 'Comment dit-on ?',
       order: "Remets dans l'ordre",
       speak: 'À toi de le dire',
+      truefalse: 'Vrai ou faux ?',
+      gap: 'Quel mot manque ?',
+      spell: 'Écris le mot',
     },
+    /** Vrai ou faux : « Thank you veut dire Merci », et les deux gros boutons. */
+    means: 'veut dire',
+    saysTrue: 'Vrai',
+    saysFalse: 'Faux',
+    /** Mot manquant : étiquette du trou dans la phrase (lue par le lecteur d'écran). */
+    gapBlank: 'mot manquant',
+    /** Épeler : les cases du mot, une case vide, les lettres à poser. */
+    spellSlots: 'Ton mot',
+    spellEmpty: 'Case vide',
+    spellLetters: 'Les lettres',
+    /** Lien discret pour passer un exercice, sans rien compter. */
+    skip: 'Passer',
     orderAsk: 'Touche les mots dans le bon ordre.',
     orderSentence: 'Ta phrase',
     orderWords: 'Les mots à placer',
@@ -136,6 +151,26 @@ export const T = {
     listening: "Je t'écoute",
     spokeWell: 'Bien dit !',
     spokeAlmost: 'Presque, écoute encore',
+  },
+
+  /** L'écran « Nouveau jeu », montré la première fois qu'un exercice apparaît : son nom et une phrase. */
+  intro: {
+    title: 'Nouveau jeu',
+    ok: "J'ai compris",
+    games: {
+      truefalse: {
+        name: 'Vrai ou faux',
+        text: 'Lis le mot anglais et sa traduction, puis touche « Vrai » si elle est bonne, sinon « Faux ».',
+      },
+      gap: {
+        name: 'Le mot manquant',
+        text: 'Il manque un mot dans la phrase anglaise : aide-toi du français et touche le mot qui va dans le trou.',
+      },
+      spell: {
+        name: 'Épeler',
+        text: "Écoute le mot, puis touche les lettres dans l'ordre pour l'écrire.",
+      },
+    },
   },
 
   done: {

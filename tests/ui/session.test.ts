@@ -301,7 +301,9 @@ describe('séance', () => {
   it('une carte sans écran ne bloque rien : notée, elle est retirée sans résultat ; un jeu compte comme fait', async () => {
     const base = { ...emptyProgress(), items: { [HELLO.id]: dueState(2), [FINE.id]: dueState(4) } };
     const game: Card = { type: 'match', item: GOODBYE, choices: [], group: [GOODBYE, HELLO] };
-    await open([card('recognize', HELLO), { type: 'spell', item: FINE, choices: [] }, game], base);
+    // Toutes les cartes notées ont maintenant un écran : un type inconnu tient lieu de carte notée sans écran.
+    const noScreen = { type: 'inconnu' as CardType, item: FINE, choices: [] };
+    await open([card('recognize', HELLO), noScreen, game], base);
     expect(shown()?.type).toBe('recognize');
     choice(fr(HELLO.fr)).click();
     button('Suivant').click();

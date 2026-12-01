@@ -14,7 +14,7 @@ export const INTRO_TYPES: readonly string[] = ['truefalse', 'gap', 'spell', 'mat
  * Les nouveaux types de carte que les séances peuvent produire. Un type n'y entre que quand son écran existe ;
  * tant qu'il n'y est pas, la séance garde la carte d'avant.
  */
-export const ENABLED_TYPES: readonly CardType[] = [];
+export const ENABLED_TYPES: readonly CardType[] = ['truefalse', 'gap', 'spell'];
 
 export const MATCH_PAIRS = 5,
   MEMORY_PAIRS = 4,

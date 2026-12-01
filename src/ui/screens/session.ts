@@ -1,7 +1,7 @@
 import type { Item } from '../../content/types';
 import { applySession } from '../../core/apply';
 import type { Progress } from '../../core/progress';
-import { UNSCORED } from '../../core/exercises';
+import { INTRO_TYPES, UNSCORED } from '../../core/exercises';
 import {
   answer,
   currentCard,
@@ -19,8 +19,13 @@ import { icon } from '../icons';
 import { T } from '../texts';
 import * as choice from '../cards/choice';
 import * as discover from '../cards/discover';
+import * as gap from '../cards/gap';
+import * as intro from '../cards/intro';
 import * as order from '../cards/order';
+import { SKIP_CARD } from '../cards/parts';
 import * as speak from '../cards/speak';
+import * as spell from '../cards/spell';
+import * as truefalse from '../cards/truefalse';
 
 type RenderCard = (
   app: App,
@@ -41,6 +46,9 @@ const CARDS: Partial<Record<CardType, RenderCard>> = {
   translate: choice.render,
   order: order.render,
   speak: speak.render,
+  truefalse: truefalse.render,
+  gap: gap.render,
+  spell: spell.render,
 };
 
 /**
@@ -55,7 +63,8 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
     return;
   }
 
-  const base = app.progress;
+  // Change seulement quand une présentation « Nouveau jeu » est vue : chaque enregistrement suivant la garde.
+  let base = app.progress;
   // Le jour du début : une séance finie après minuit compte pour le jour où elle a commencé.
   const today = app.today();
   let state: RunnerState = startRunner(plan);
@@ -167,6 +176,21 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
       return;
     }
 
+    if (INTRO_TYPES.includes(card.type) && !base.seenIntros.includes(card.type) && intro.hasIntro(card.type)) {
+      // Premier exercice de ce genre : la présentation « Nouveau jeu » à la place de la carte, sans rien compter.
+      // Vue, elle est notée dans la base de la séance et enregistrée tout de suite : elle ne revient jamais, même si
+      // la séance est quittée juste après.
+      const type = card.type;
+      intro.render(body, type, () => {
+        if (token !== cardToken) return;
+        base = { ...base, seenIntros: [...base.seenIntros, type] };
+        save(false);
+        showCard();
+      });
+      window.scrollTo(0, 0);
+      return;
+    }
+
     body.dataset.carte = card.type;
     body.dataset.element = card.item.id;
     const onAnswer = (correct: boolean): void => {
@@ -193,6 +217,14 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
       return;
     }
     renderCard(app, body, card, onAnswer, onNext);
+
+    // « Passer » : la carte est retirée sans résultat ni remise, le niveau ne change pas.
+    body.addEventListener(SKIP_CARD, () => {
+      if (token !== cardToken || state.answered) return;
+      void app.voice.stop();
+      state = skipCard(state);
+      proceed();
+    });
 
     if (card.type === 'speak') {
       // Le micro n'a pas pu écouter (pas d'internet, service en panne) : comme « Je ne peux pas parler

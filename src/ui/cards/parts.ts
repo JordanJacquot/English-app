@@ -6,6 +6,22 @@ import { button, el, fr } from '../dom';
 import { icon } from '../icons';
 import { pick, T } from '../texts';
 
+/**
+ * Événement émis (il remonte) par une carte quand elle est passée par « Passer » : la séance retire la carte sans
+ * résultat ni remise.
+ */
+export const SKIP_CARD = 'carte-passee';
+
+/**
+ * Le lien discret « Passer » d'un exercice. Il prévient la séance par SKIP_CARD ; une carte déjà quittée ne prévient
+ * plus personne. La carte le retire une fois la réponse donnée.
+ */
+export function skipLink(root: HTMLElement): HTMLButtonElement {
+  return button({ class: 'lien passer', text: T.cards.skip }, () => {
+    if (root.isConnected) root.dispatchEvent(new Event(SKIP_CARD, { bubbles: true }));
+  });
+}
+
 /** Dit l'anglais à la vitesse réglée, sans jamais attendre la fin du son. */
 export function say(app: App, text: string, slow = app.progress.settings.slowVoice): void {
   void app.voice.speak(text, { slow });

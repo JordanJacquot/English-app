@@ -16,7 +16,10 @@ export type IconName =
   | 'check'
   | 'arrow'
   | 'play'
-  | 'again';
+  | 'again'
+  | 'truefalse'
+  | 'gap'
+  | 'letters';
 
 type Shape = ['path' | 'circle' | 'rect', Record<string, string>];
 
@@ -61,6 +64,18 @@ const ICONS: Record<IconName, { stroke?: number; shapes: Shape[] }> = {
   arrow: { stroke: 2.6, shapes: [line('M5 12h14M13 6l6 6-6 6')] },
   play: { shapes: [solid('M7 4.5v15l13-7.5z')] },
   again: { shapes: [line('M4 12a8 8 0 1 0 2.3-5.6L4 8.7'), line('M4 4v4.7h4.7')] },
+  // Dessins des écrans « Nouveau jeu » : une coche et une croix séparées ; une phrase avec un trou ; des tuiles
+  // de lettres au-dessus de leurs cases.
+  truefalse: { shapes: [line('M2.5 12.5l2.8 2.8L10 9.5'), line('M12 4v16'), line('M15 9l5.5 5.5M20.5 9L15 14.5')] },
+  gap: { shapes: [line('M3 9h4M17 9h4'), line('M9.5 10.5h5'), line('M3 16h11')] },
+  letters: {
+    shapes: [
+      ['rect', { x: '2.5', y: '5', width: '5.5', height: '7', rx: '1.5' }],
+      ['rect', { x: '9.25', y: '5', width: '5.5', height: '7', rx: '1.5' }],
+      ['rect', { x: '16', y: '5', width: '5.5', height: '7', rx: '1.5' }],
+      line('M3 18.5h4.5M9.75 18.5h4.5M16.5 18.5h4.5'),
+    ],
+  },
 };
 
 function setAll(node: Element, attrs: Record<string, string>): void {
