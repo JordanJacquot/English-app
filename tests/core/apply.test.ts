@@ -39,7 +39,9 @@ describe('report des résultats', () => {
     const base = emptyProgress();
     const plan = planDaily(base, today, seeded(1));
     const out = applySession(base, plan, allResults(plan, true), today, true);
-    const seen = new Set(plan.cards.map((c) => c.item.id));
+    // La carte scène porte un élément fabriqué : jamais d'entrée pour lui.
+    const seen = new Set(plan.cards.filter((c) => c.type !== 'scene').map((c) => c.item.id));
+    expect(plan.cards.some((c) => c.type === 'scene')).toBe(true);
     expect(Object.keys(out.items).sort()).toEqual([...seen].sort());
     for (const id of seen) expect(core(out.items[id])).toEqual(core(firstSeen(today)));
     for (const id of seen) expect(out.items[id].misses).toBe(0);
@@ -304,8 +306,9 @@ describe('faire la leçon en cours avec des éléments déjà vus', () => {
     const { base, seen } = halfSeen();
     base.items[seen[0]] = state(3, addDays(today, 3));
     const plan = planLesson(base, lessons[0].id, seeded(1));
+    const missed = plan.cards.find((c) => c.item.id === seen[0] && !['discover', 'speak', 'match', 'memory'].includes(c.type))!;
     const results = allResults(plan, true).map((r) =>
-      r.itemId === seen[0] && r.type === 'recognize' ? { ...r, correct: false } : r,
+      r.itemId === seen[0] && r.type === missed.type ? { ...r, correct: false } : r,
     );
     const out = applySession(base, plan, results, today, true);
     expect(core(out.items[seen[0]])).toEqual(core(firstSeen(today)));
@@ -322,7 +325,7 @@ describe('faire la leçon en cours avec des éléments déjà vus', () => {
   it("un résultat dont l'élément n'est pas dans le plan est ignoré", () => {
     const base = emptyProgress();
     const plan = planDaily(base, today, seeded(1));
-    const inPlan = new Set(plan.cards.map((c) => c.item.id));
+    const inPlan = new Set(plan.cards.filter((c) => c.type !== 'scene').map((c) => c.item.id));
     const foreign = programItems.find((i) => !inPlan.has(i.id))!;
     const results: CardResult[] = [...allResults(plan, true), { itemId: foreign.id, type: 'discover', correct: true }];
     const out = applySession(base, plan, results, today, true);

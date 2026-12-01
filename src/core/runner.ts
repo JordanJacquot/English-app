@@ -1,7 +1,10 @@
 import type { Card, CardResult, CardType, SessionPlan } from './session';
 
-/** Cartes montrées au plus dans une séance du jour ou de révision, jeu du jour non compris. */
-export const HARD_CAP = 20;
+/**
+ * Cartes montrées au plus dans une séance du jour ou de révision, jeu du jour non compris : les cartes prévues
+ * (DAILY_CAP au plus) et quelques cartes ratées remises.
+ */
+export const HARD_CAP = 30;
 
 export interface RunnerState {
   plan: SessionPlan;

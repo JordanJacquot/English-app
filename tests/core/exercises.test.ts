@@ -9,6 +9,7 @@ import {
   PROPER_NAMES,
   UNSCORED,
   buildCard,
+  buildCardAt,
   buildTarget,
   canSpell,
   gameCard,
@@ -69,7 +70,7 @@ describe('constantes', () => {
   it('les cartes non notées, les écrans de présentation et les seuils', () => {
     expect([...UNSCORED].sort()).toEqual(['discover', 'match', 'memory', 'speak']);
     expect([...INTRO_TYPES].sort()).toEqual(['dialogue', 'gap', 'match', 'memory', 'spell', 'truefalse']);
-    expect([MATCH_PAIRS, MEMORY_PAIRS, MATCH_UNLOCK, MEMORY_UNLOCK]).toEqual([5, 4, 12, 8]);
+    expect([MATCH_PAIRS, MEMORY_PAIRS, MATCH_UNLOCK, MEMORY_UNLOCK]).toEqual([5, 4, 5, 4]);
   });
 });
 
@@ -354,24 +355,41 @@ describe('jeu du jour', () => {
     expect(new Set(group.map((i) => norm(i.fr))).size).toBe(size);
   }
 
-  it('rien sous le seuil des paires cachées', () => {
-    const p = learning(words.slice(0, MEMORY_UNLOCK - 1));
-    for (const day of [1, 2, 3]) expect(gameCard(p, words.slice(0, 4), day, seeded(1))).toBeNull();
+  const usable = (): Item[] => words.filter(fits);
+
+  it('rien sous le seuil des paires cachées, appris et mots de la séance comptés ensemble', () => {
+    const few = usable().slice(0, MEMORY_UNLOCK - 1);
+    for (const day of [1, 2, 3]) {
+      expect(gameCard(learning(few), [], day, seeded(1))).toBeNull();
+      expect(gameCard(emptyProgress(), few, day, seeded(1))).toBeNull();
+      expect(gameCard(learning(few.slice(0, 1)), few.slice(1), day, seeded(1))).toBeNull();
+    }
     expect(gameCard(emptyProgress(), [], 1, seeded(1))).toBeNull();
   });
 
-  it('entre 8 et 11 éléments appris : toujours les paires cachées, 4 paires', () => {
-    for (const n of [MEMORY_UNLOCK, MATCH_UNLOCK - 1]) {
-      const p = learning(words.slice(0, n));
-      for (const day of [1, 2, 3, 4]) {
-        const card = gameCard(p, [], day, seeded(day))!;
+  it('4 mots utilisables : toujours les paires cachées, 4 paires, même découverts dans la séance', () => {
+    const four = usable().slice(0, MEMORY_UNLOCK);
+    for (const day of [1, 2, 3, 4]) {
+      for (const card of [
+        gameCard(learning(four), [], day, seeded(day))!,
+        gameCard(emptyProgress(), four, day, seeded(day))!,
+        gameCard(learning(four.slice(0, 2)), four.slice(2), day, seeded(day))!,
+      ]) {
         expect(card.type).toBe('memory');
         checkGroup(card, MEMORY_PAIRS);
       }
     }
   });
 
-  it('à partir de 12 : relier les jours impairs, paires cachées les jours pairs', () => {
+  it('5 mots utilisables : relier les jours impairs, paires cachées les jours pairs', () => {
+    const five = usable().slice(0, MATCH_UNLOCK);
+    for (const day of [1, 2, 3, 4]) {
+      const card = gameCard(emptyProgress(), five, day, seeded(day))!;
+      expect(card.type).toBe(day % 2 === 1 ? 'match' : 'memory');
+    }
+  });
+
+  it('beaucoup de mots appris : relier les jours impairs, paires cachées les jours pairs', () => {
     const p = learning(words.slice(0, 30));
     for (const day of [1, 2, 3, 4, 5, 6]) {
       for (const seed of SEEDS) {
@@ -419,9 +437,7 @@ describe('jeu du jour', () => {
       expect(gameCard(p, [], day, seeded(1), ['memory'])!.type).toBe('memory');
       expect(gameCard(p, [], day, seeded(1), [])).toBeNull();
     }
-    // Relier seul permis mais pas encore ouvert (moins de 12 appris) : rien, jamais les paires cachées.
-    expect(gameCard(learning(words.slice(0, 10)), [], 2, seeded(1), ['match'])).toBeNull();
-    // Relier seul permis, ouvert, mais seulement 4 mots utilisables : rien.
+    // Relier seul permis, mais seulement 4 mots utilisables : rien, jamais les paires cachées.
     const someWords = words.filter(fits).slice(0, MEMORY_PAIRS);
     expect(gameCard(learning([...phrases.slice(0, 10), ...someWords]), [], 1, seeded(1), ['match'])).toBeNull();
   });
@@ -491,6 +507,17 @@ describe('fabriquer la phrase', () => {
       return true;
     });
   }
+
+  it('buildCardAt fabrique la phrase du morceau demandé, chaque morceau de chaque modèle', () => {
+    for (const p of PATTERNS) {
+      p.fillers.forEach((f, i) => {
+        const card = buildCardAt(p, i, seeded(i + 1));
+        expect(card.item.id).toBe(`${p.id}#${i}`);
+        expect(card.sentence).toEqual(sentence(p, f));
+        expect(card.choices).toHaveLength(buildTarget(card).length + 2);
+      });
+    }
+  });
 
   it('pour chaque modèle : toutes les étiquettes attendues plus 2 en trop, venues du modèle ou de la leçon', () => {
     for (const p of PATTERNS) {

@@ -634,7 +634,11 @@ describe('séance du jour avec les nouveaux exercices', () => {
     await playSessionToEnd(root);
     expect(onDone()).toBe(true);
     const saved = await loadProgress(store);
-    expect([...saved.seenIntros].sort()).toEqual(['gap', 'spell', 'truefalse']);
+    // Le jeu du jour a aussi sa présentation.
+    expect(saved.seenIntros).toEqual(expect.arrayContaining(['gap', 'spell', 'truefalse']));
+    const game = daily.cards.at(-1)!.type;
+    expect(['match', 'memory']).toContain(game);
+    expect([...saved.seenIntros].sort()).toEqual(['gap', game, 'spell', 'truefalse'].sort());
     expect(saved.lastDailyDone).toBe(TODAY);
   });
 });

@@ -13,10 +13,11 @@ export const UNSCORED: readonly CardType[] = ['discover', 'speak', 'match', 'mem
 /** Les exercices présentés par un court écran « Nouveau jeu » la première fois. */
 export const INTRO_TYPES: readonly string[] = ['truefalse', 'gap', 'spell', 'match', 'memory', 'dialogue'];
 
+/** Les paires de chaque jeu, et le nombre de mots utilisables (vus ou découverts dans la séance) qui l'ouvre. */
 export const MATCH_PAIRS = 5,
   MEMORY_PAIRS = 4,
-  MATCH_UNLOCK = 12,
-  MEMORY_UNLOCK = 8;
+  MATCH_UNLOCK = 5,
+  MEMORY_UNLOCK = 4;
 
 /** Longueur maximale d'un mot anglais ou de sa traduction dans un jeu, pour tenir sur un téléphone. */
 const GAME_TEXT_MAX = 16;
@@ -253,12 +254,12 @@ export function spellCard(item: Item, rng: Rng): Card {
 }
 
 /**
- * Le jeu du jour, non noté : paires cachées dès MEMORY_UNLOCK éléments appris, relier dès MATCH_UNLOCK ; quand les
- * deux sont ouverts, relier les jours où `dayCount` est impair. Les mots viennent d'abord de `preferred` (les
- * éléments de la séance), puis au hasard parmi les appris ; des mots courts seulement, sans deux anglais ni deux
- * français pareils. Si le jeu choisi n'a pas assez de mots, l'autre jeu ouvert est essayé ; sinon null.
- * `item` est le premier mot du jeu, `group` tous ses mots. `allowed` : les jeux permis (par défaut les deux) ; un
- * jeu non permis n'est jamais rendu, l'autre est essayé à sa place.
+ * Le jeu du jour, non noté. Ses mots viennent d'abord de `preferred` (les éléments de la séance, ceux qu'elle y
+ * découvre compris), puis au hasard parmi les appris ; des mots courts seulement, sans deux anglais ni deux
+ * français pareils. Paires cachées dès MEMORY_UNLOCK mots ainsi utilisables, relier dès MATCH_UNLOCK ; quand les
+ * deux sont ouverts, relier les jours où `dayCount` est impair. `item` est le premier mot du jeu, `group` tous ses
+ * mots. `allowed` : les jeux permis (par défaut les deux) ; un jeu non permis n'est jamais rendu, l'autre est
+ * essayé à sa place ; null si aucun ne peut être rempli.
  */
 export function gameCard(
   p: Progress,
@@ -268,12 +269,6 @@ export function gameCard(
   allowed: readonly CardType[] = ['match', 'memory'],
 ): Card | null {
   const learned = programItems().filter((i) => p.items[i.id] !== undefined);
-  const open: { type: CardType; size: number }[] = [];
-  if (learned.length >= MATCH_UNLOCK && allowed.includes('match')) open.push({ type: 'match', size: MATCH_PAIRS });
-  if (learned.length >= MEMORY_UNLOCK && allowed.includes('memory')) open.push({ type: 'memory', size: MEMORY_PAIRS });
-  if (open.length === 0) return null;
-  if (open.length === 2 && dayCount % 2 === 0) open.reverse();
-
   const fits = (i: Item): boolean =>
     i.kind === 'word' && i.en.length <= GAME_TEXT_MAX && i.fr.length <= GAME_TEXT_MAX;
   const group: Item[] = [];
@@ -285,6 +280,10 @@ export function gameCard(
     group.push(i);
   }
 
+  const open: { type: CardType; size: number }[] = [];
+  if (group.length >= MATCH_UNLOCK && allowed.includes('match')) open.push({ type: 'match', size: MATCH_PAIRS });
+  if (group.length >= MEMORY_UNLOCK && allowed.includes('memory')) open.push({ type: 'memory', size: MEMORY_PAIRS });
+  if (open.length === 2 && dayCount % 2 === 0) open.reverse();
   for (const { type, size } of open) {
     if (group.length >= size) {
       const chosen = group.slice(0, size);
@@ -352,7 +351,11 @@ export function buildTarget(card: Card): string[] {
  * morceaux du même modèle, puis, s'il en manque, des mots seuls de la leçon du modèle.
  */
 export function buildCard(p: Pattern, rng: Rng): Card {
-  const index = Math.floor(rng() * p.fillers.length);
+  return buildCardAt(p, Math.floor(rng() * p.fillers.length), rng);
+}
+
+/** Fabriquer la phrase du morceau au rang `index` du modèle, comme buildCard. */
+export function buildCardAt(p: Pattern, index: number, rng: Rng): Card {
   const target = sentence(p, p.fillers[index]).en.split(' ');
   const taken = new Set(target.map((w) => norm(bare(w))));
   const fromPattern = p.fillers.filter((_, j) => j !== index).flatMap((f) => f.en.split(' ').map(bare));
