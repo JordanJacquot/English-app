@@ -10,7 +10,7 @@ import { memoryStore, type MemoryStore } from '../helpers/memory-store';
 import { seeded } from '../helpers/rng';
 import { spellCard } from '../../src/core/exercises';
 import { fr } from '../../src/ui/dom';
-import { setAutoNextDelays } from '../../src/ui/screens/session';
+import { AUTO_NEXT_MAX, AUTO_NEXT_MIN, setAutoNextDelays } from '../../src/ui/screens/session';
 import { T } from '../../src/ui/texts';
 
 const TODAY = '2026-12-01';
@@ -573,8 +573,9 @@ describe('répéter au micro', () => {
   });
 
   it('phrase reconnue : « Bien dit ! », sans « Suivant », puis la suite', async () => {
-    // Les délais de l'appli : le bravo reste le temps de le lire.
-    setAutoNextDelays();
+    // Les délais de l'appli : le bravo reste le temps de le lire ; l'appui sur la carte compte tout de suite (le
+    // court instant où il ne compte pas est vérifié dans auto-next.test.ts).
+    setAutoNextDelays(AUTO_NEXT_MIN, AUTO_NEXT_MAX, 0);
     await open([card('speak', HELLO)], learned());
     voice.heard.push(['hello']);
     button('Parler').click();
@@ -1013,13 +1014,16 @@ describe('dessin de la séance', () => {
   });
 
   it('remettre dans l’ordre et dire : le retour est aussi un bandeau, sans « Suivant » quand c’est juste', async () => {
-    // Les délais de l'appli : le bandeau reste le temps de le regarder ; un appui sur la carte fait passer.
-    setAutoNextDelays();
+    // Les délais de l'appli : le bandeau reste le temps de le regarder ; un appui sur la carte fait passer tout de
+    // suite (le court instant où il ne compte pas est vérifié dans auto-next.test.ts).
+    setAutoNextDelays(AUTO_NEXT_MIN, AUTO_NEXT_MAX, 0);
     await open([card('order', HOW), card('speak', HELLO)], learnedAll());
     await answerShown(true);
     let band = root.querySelector<HTMLElement>('[data-carte] .bandeau')!;
     expect(band.classList.contains('etat-juste')).toBe(true);
     expect(findButton('Suivant')).toBeUndefined();
+    await flush();
+    expect(shown()?.type).toBe('order');
     root.querySelector<HTMLElement>('[data-carte]')!.click();
     await flush();
 

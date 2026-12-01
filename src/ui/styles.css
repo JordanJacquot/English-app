@@ -312,7 +312,8 @@ button {
 }
 
 /* Sans barre d'onglets, des boutons peuvent venir près du bas : 96 px au moins sous le dernier, loin des boutons du
-   téléphone (le jeu Relier, tenu en largeur, garde ses marges resserrées). */
+   téléphone (le jeu Relier, tenu en largeur, garde ses marges resserrées : .ecran.seance.seance-relier, plus
+   précise, l'emporte). */
 .ecran.seance,
 .ecran.fin,
 .ecran.conversation {
@@ -851,8 +852,8 @@ button {
   height: 22px;
 }
 
-/* Le corps de la carte : surtitre, carte du mot, réponses, puis le retour juste dessous. Il remplit la hauteur : un
-   appui n'importe où sous la carte fait passer à la suite pendant l'attente après une bonne réponse. */
+/* Le corps de la carte : surtitre, carte du mot, réponses, puis le retour juste dessous. Il remplit la hauteur : après
+   une bonne réponse, passé un court instant, un appui sur la carte hors de ses boutons fait passer à la suite. */
 .carte-seance {
   display: flex;
   flex: 1 1 auto;
@@ -1362,7 +1363,7 @@ button {
 /* Relier : l'en-tête resserré pendant le jeu (la croix, la barre et « Passer ce jeu » sur une rangée, marges
    réduites), la page plus large que la colonne habituelle, pour tenir sans défilement sur un téléphone tenu en
    largeur. Sur un écran étroit, le lien passe sous la barre plutôt que de l'écraser. */
-.seance.seance-relier {
+.ecran.seance.seance-relier {
   max-width: 960px;
   gap: var(--espace-2);
   padding: calc(var(--espace-1) + env(safe-area-inset-top)) calc(var(--espace-2) + env(safe-area-inset-right))

@@ -14,6 +14,7 @@ import { fr } from '../../src/ui/dom';
 import { T } from '../../src/ui/texts';
 import { hasIntro } from '../../src/ui/cards/intro';
 import { pairsThatFit } from '../../src/ui/cards/match';
+import { setAutoNextDelays } from '../../src/ui/screens/session';
 
 const TODAY = '2026-12-01';
 const now = () => new Date(2026, 11, 1, 10, 0, 0);
@@ -906,10 +907,14 @@ describe('Relier : retour à la verticale par chaque chemin', () => {
     await open([trueCard(GOODBYE), matchCard()]);
     setVisibility('hidden');
     setVisibility('visible');
-    button(T.cards.saysTrue).click();
-    // Juste : un appui sur la carte fait passer à la suite sans attendre.
-    root.querySelector<HTMLElement>('[data-carte]')!.click();
-    await flush();
+    // Juste : la séance passe seule à la suite (ici sans attendre).
+    const before = setAutoNextDelays(0, 0);
+    try {
+      button(T.cards.saysTrue).click();
+      await flush();
+    } finally {
+      setAutoNextDelays(...before);
+    }
     expect(shownType()).toBe('match');
     setVisibility('hidden');
     setVisibility('visible');

@@ -11,7 +11,7 @@ import type { ItemState } from '../../src/core/srs';
 import { findItem, tokens } from '../../src/content';
 import type { Item } from '../../src/content/types';
 import { gapAnswer, gapCard, spellCard, spellTarget } from '../../src/core/exercises';
-import { AUTO_NEXT_MAX, AUTO_NEXT_MIN } from '../../src/ui/screens/session';
+import { AUTO_NEXT_MAX, AUTO_NEXT_MIN, AUTO_NEXT_TAP_GUARD } from '../../src/ui/screens/session';
 import { fakeVoice, type FakeVoice } from '../helpers/fake-voice';
 import { memoryStore, type MemoryStore } from '../helpers/memory-store';
 import { seeded } from '../helpers/rng';
@@ -279,33 +279,114 @@ describe('après une bonne réponse, la séance passe seule à la suite', () => 
 });
 
 describe('un appui pendant l’attente', () => {
-  it('l’appui qui répond ne fait pas passer ; un appui sur la carte passe tout de suite, une seule fois', async () => {
+  it('les 400 premières millisecondes, un appui ne fait rien ; ensuite il passe tout de suite, une seule fois', async () => {
+    expect(AUTO_NEXT_TAP_GUARD).toBe(400);
     await open([choiceCard('recognize', HELLO), { type: 'discover', item: GOODBYE, choices: [] }, choiceCard('recognize', FINE)]);
     choice(fr(HELLO.fr)).click();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(shownType()).toBe('recognize');
     const area = cardArea();
+    // Double appui par habitude : le second appui, tout de suite, puis à 200 ms, ne saute pas le bravo.
+    area.click();
+    await vi.advanceTimersByTimeAsync(200);
+    area.click();
+    expect(shownType()).toBe('recognize');
+    expect(band()!.classList.contains('etat-juste')).toBe(true);
+    await vi.advanceTimersByTimeAsync(300);
     area.click();
     expect(shownType()).toBe('discover');
-    // Un second appui sur l'ancienne carte, puis la minuterie : rien ne bouge plus.
+    // Un autre appui sur l'ancienne carte, puis la minuterie : rien ne bouge plus.
     area.click();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(shownType()).toBe('discover');
     expect(root.querySelector<HTMLElement>('[data-carte]')!.dataset.element).toBe(GOODBYE.id);
   });
 
+  it('un double appui sur « Valider » ne saute pas le bravo', async () => {
+    await open([SCORED.translate.make(), choiceCard('recognize', FINE)]);
+    choice(HELLO.en).click();
+    const validate = button(T.cards.validate);
+    validate.click();
+    validate.click();
+    cardArea().click();
+    await vi.advanceTimersByTimeAsync(AUTO_NEXT_MIN - 1);
+    expect(shownType()).toBe('translate');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onSecond()).toBe(true);
+  });
+
   it('un appui sur un mot du bandeau compte aussi', async () => {
     await open([choiceCard('recognize', HELLO), choiceCard('recognize', FINE)]);
     choice(fr(HELLO.fr)).click();
+    await vi.advanceTimersByTimeAsync(AUTO_NEXT_TAP_GUARD);
     band()!.querySelector('span')!.click();
-    expect(root.querySelector<HTMLElement>('[data-carte]')!.dataset.element).toBe(FINE.id);
+    expect(onSecond()).toBe(true);
   });
 
   it('dire compris : l’appui sur le micro ne fait pas passer, un appui ensuite si', async () => {
     await open([SCORED.speak.make(), choiceCard('recognize', FINE)]);
     await SCORED.speak.answer(true);
     expect(shownType()).toBe('speak');
+    await vi.advanceTimersByTimeAsync(AUTO_NEXT_TAP_GUARD);
     cardArea().click();
+    expect(onSecond()).toBe(true);
+  });
+
+  it('un appui sur un bouton de la carte fait ce que fait le bouton, sans passer à la suite', async () => {
+    await open([SCORED.speak.make(), choiceCard('recognize', FINE)]);
+    await SCORED.speak.answer(true);
+    await vi.advanceTimersByTimeAsync(AUTO_NEXT_TAP_GUARD);
+    button(T.session.cantSpeak).click();
+    expect(shownType()).toBe('speak');
+    await vi.advanceTimersByTimeAsync(AUTO_NEXT_MAX);
+    expect(onSecond()).toBe(true);
+  });
+
+  it.each([
+    ['Écouter', T.cards.listen],
+    ['Écouter lentement', T.cards.slow],
+  ])('épeler juste : « %s » pendant l’attente redit le mot, l’attente repart après la voix', async (_, label) => {
+    await open([SCORED.spell.make(), choiceCard('recognize', FINE)]);
+    await SCORED.spell.answer(true);
+    await vi.advanceTimersByTimeAsync(500);
+    voice.calls = [];
+    voice.speak = (text, { slow }) => {
+      voice.calls.push({ method: 'speak', text, slow });
+      return new Promise<void>((r) => setTimeout(r, 2_000));
+    };
+    button(label).click();
+    expect(voice.spoken()).toEqual([GOOD_NIGHT.en]);
+    // La première attente (1,1 s après la réponse) ne coupe pas la voix demandée.
+    await vi.advanceTimersByTimeAsync(2_000 - 1);
+    expect(shownType()).toBe('spell');
+    expect(voice.calls.some((c) => c.method === 'stop')).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onSecond()).toBe(true);
+  });
+
+  it('mot manquant juste : « Écouter » pendant l’attente, voix qui ne finit jamais : la suite 4 secondes après cet appui', async () => {
+    await open([SCORED.gap.make(), choiceCard('recognize', FINE)]);
+    await SCORED.gap.answer(true);
+    await vi.advanceTimersByTimeAsync(1_000);
+    voice.speak = (text, { slow }) => {
+      voice.calls.push({ method: 'speak', text, slow });
+      return new Promise<void>(() => {});
+    };
+    voice.calls = [];
+    button(T.cards.listen).click();
+    expect(voice.spoken()).toEqual([I_AM_FINE.en]);
+    await vi.advanceTimersByTimeAsync(AUTO_NEXT_MAX - 1);
+    expect(shownType()).toBe('gap');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onSecond()).toBe(true);
+  });
+
+  it('« Écouter » pendant l’attente, voix rapide : la suite au moins 1,1 seconde après cet appui', async () => {
+    await open([SCORED.gap.make(), choiceCard('recognize', FINE)]);
+    await SCORED.gap.answer(true);
+    await vi.advanceTimersByTimeAsync(1_000);
+    button(T.cards.listen).click();
+    await vi.advanceTimersByTimeAsync(AUTO_NEXT_MIN - 1);
+    expect(shownType()).toBe('gap');
+    await vi.advanceTimersByTimeAsync(1);
     expect(onSecond()).toBe(true);
   });
 });
@@ -381,5 +462,18 @@ describe('dessin : « Suivant » au milieu, une marge sûre en bas', () => {
 
   it('Relier en largeur : le bravo et « Suivant » au milieu de la hauteur', () => {
     expect(rules('.seance-relier .retour').join('\n')).toMatch(/margin-block:\s*auto/);
+  });
+
+  it('Relier en largeur : ses marges resserrées l’emportent sur la marge sûre par la priorité, pas par l’ordre', () => {
+    // Trois classes contre deux : la règle de Relier gagne où qu'elle soit écrite.
+    expect(rules('.ecran.seance.seance-relier').join('\n')).toMatch(/padding:/);
+    expect(rules('.seance.seance-relier')).toHaveLength(0);
+    const relier = rules('.ecran.seance.seance-relier').join('\n');
+    expect(relier).not.toMatch(/96px/);
+  });
+
+  it('le commentaire du corps de carte ne promet pas qu’un appui n’importe où fait passer', () => {
+    const raw = readFileSync(join(process.cwd(), 'src', 'ui', 'styles.css'), 'utf8');
+    expect(raw).not.toMatch(/appui\s+n'importe\s+où/);
   });
 });

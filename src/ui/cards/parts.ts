@@ -48,13 +48,26 @@ export function wordCard(children: (Node | null | false)[]): HTMLElement {
   return el('div', { class: 'carte carte-mot' }, children);
 }
 
+/**
+ * Événement émis (il remonte) par un bouton d'écoute de la carte, avec la promesse de fin du son (`detail`) : pendant
+ * l'attente après une bonne réponse, la séance laisse finir ce son avant de passer à la suite.
+ */
+export const LISTENED = 'ecoute-demandee';
+
+/** Dit l'anglais depuis un bouton d'écoute de la carte, et prévient la séance par LISTENED. */
+function listenFrom(app: App, from: HTMLElement, text: string, slow: boolean): void {
+  const speech = app.voice.speak(text, { slow }).catch(() => {});
+  from.dispatchEvent(new CustomEvent<Promise<void>>(LISTENED, { bubbles: true, detail: speech }));
+}
+
 /** Le gros bouton rond pour écouter (vitesse réglée) ; `big` pour la carte qui n'a que le son. */
 export function soundButton(app: App, text: string, label: string = T.cards.listen, big = false): HTMLButtonElement {
-  return button(
+  const b = button(
     { class: `bouton-son${big ? ' bouton-son-grand' : ''}`, attrs: { 'aria-label': label } },
-    () => say(app, text),
+    () => listenFrom(app, b, text, app.progress.settings.slowVoice),
     [icon('sound')],
   );
+  return b;
 }
 
 /** Bouton d'écoute à icône seule d'une ligne de liste. */
@@ -79,9 +92,10 @@ export function wordLine(app: App, item: Item, listenLabel: string): HTMLElement
 
 /** Bouton tortue, rond, à côté du gros bouton d'écoute : toujours lent. */
 export function slowButton(app: App, text: string): HTMLButtonElement {
-  return button({ class: 'bouton-tortue', attrs: { 'aria-label': T.cards.slow } }, () => say(app, text, true), [
+  const b = button({ class: 'bouton-tortue', attrs: { 'aria-label': T.cards.slow } }, () => listenFrom(app, b, text, true), [
     icon('turtle'),
   ]);
+  return b;
 }
 
 /** Rangée des boutons d'écoute, sous le texte de la carte. */

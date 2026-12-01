@@ -137,11 +137,11 @@ async function playMemory(root: HTMLElement): Promise<void> {
  * Renvoie le nombre de cartes vues (les présentations ne comptent pas).
  */
 export async function playSessionToEnd(root: HTMLElement): Promise<number> {
-  const [min, max] = setAutoNextDelays(0, 0);
+  const before = setAutoNextDelays(0, 0);
   try {
     return await playAll(root);
   } finally {
-    setAutoNextDelays(min, max);
+    setAutoNextDelays(...before);
   }
 }
 
