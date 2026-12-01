@@ -13,8 +13,10 @@ describe('révision automatique', () => {
     expect(firstSeen(d)).toEqual({ level: 1, due: '2026-12-02', known: false });
   });
 
-  it('une bonne réponse monte d un niveau avec le délai du nouveau niveau', () => {
+  it("une bonne réponse monte d'un niveau avec le délai du nouveau niveau", () => {
     expect(review({ level: 1, due: d, known: false }, true, d)).toEqual({ level: 2, due: '2026-12-03', known: false });
+    expect(review({ level: 2, due: d, known: false }, true, d)).toEqual({ level: 3, due: '2026-12-05', known: false });
+    expect(review({ level: 3, due: d, known: false }, true, d)).toEqual({ level: 4, due: '2026-12-09', known: false });
     expect(review({ level: 4, due: d, known: false }, true, d)).toEqual({ level: 5, due: '2026-12-17', known: false });
   });
 
@@ -32,7 +34,7 @@ describe('révision automatique', () => {
     expect(isDue({ level: 2, due: '2026-12-01', known: false }, '2027-02-01')).toBe(true);
   });
 
-  it('isDue : si la date recule, le mot n est pas à revoir', () => {
+  it("isDue : si la date recule, le mot n'est pas à revoir", () => {
     expect(isDue({ level: 2, due: '2026-12-05', known: false }, '2026-12-01')).toBe(false);
   });
 

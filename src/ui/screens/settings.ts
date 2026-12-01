@@ -13,8 +13,11 @@ function choiceGroup<V>(
   const group = el('div', { class: 'groupe-choix', attrs: { role: 'group', 'aria-label': label } });
   const buttons = options.map((o) =>
     button({ class: 'bouton choix', text: o.text }, async () => {
-      await choose(o.value);
-      refresh();
+      try {
+        await choose(o.value);
+      } finally {
+        refresh();
+      }
     }),
   );
   function refresh(): void {

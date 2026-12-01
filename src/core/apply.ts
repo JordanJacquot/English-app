@@ -18,8 +18,9 @@ export function applySession(
   today: Day,
   finished: boolean,
 ): Progress {
+  const inPlan = new Set(plan.cards.map((c) => c.item.id));
   const byItem = new Map<string, CardResult[]>();
-  for (const r of results) byItem.set(r.itemId, [...(byItem.get(r.itemId) ?? []), r]);
+  for (const r of results.filter((r) => inPlan.has(r.itemId))) byItem.set(r.itemId, [...(byItem.get(r.itemId) ?? []), r]);
 
   const items: Record<string, ItemState> = { ...base.items };
   for (const [id, list] of byItem) {

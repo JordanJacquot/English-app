@@ -243,4 +243,15 @@ describe('faire la leçon en cours avec des éléments déjà vus', () => {
     const out = applySession(base, plan, allResults(plan, true), today, true);
     expect(out.items[seen[0]]).toEqual(review(state(2, today), true, today));
   });
+
+  it("un résultat dont l'élément n'est pas dans le plan est ignoré", () => {
+    const base = emptyProgress();
+    const plan = planDaily(base, today, seeded(1));
+    const inPlan = new Set(plan.cards.map((c) => c.item.id));
+    const foreign = programItems.find((i) => !inPlan.has(i.id))!;
+    const results: CardResult[] = [...allResults(plan, true), { itemId: foreign.id, type: 'discover', correct: true }];
+    const out = applySession(base, plan, results, today, true);
+    expect(out.items[foreign.id]).toBeUndefined();
+    expect(Object.keys(out.items).sort()).toEqual([...inPlan].sort());
+  });
 });

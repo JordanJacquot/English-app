@@ -44,6 +44,10 @@ jobs:
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
+          if [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "Le secret KEYSTORE_PASSWORD est absent." >&2
+            exit 1
+          fi
           VERSION_NAME="${GITHUB_REF_NAME#v}"
           chmod +x ./gradlew
           ./gradlew assembleRelease \

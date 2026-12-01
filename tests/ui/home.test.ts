@@ -213,3 +213,22 @@ describe('réglages', () => {
     expect(mainButton()).toBeTruthy();
   });
 });
+
+describe('magasin défaillant', () => {
+  it("une lecture qui échoue : l'accueil s'affiche quand même", async () => {
+    const broken = { get: () => Promise.reject(new Error('lecture')), set: async () => {} };
+    await startApp(root, { voice, store: broken, rng: seeded(1), now });
+    expect(mainButton().textContent).toContain('Commencer');
+  });
+
+  it("un enregistrement qui échoue : changer un réglage ne plante pas et le choix affiché reste juste", async () => {
+    const broken = { get: async () => null, set: () => Promise.reject(new Error('écriture')) };
+    const app = await startApp(root, { voice, store: broken, rng: seeded(1), now });
+    button('Réglages').click();
+    const target = [...root.querySelectorAll<HTMLButtonElement>('[data-reglage="textSize"] button')][2];
+    target.click();
+    await flush();
+    expect(app.progress.settings.textSize).toBe('tres-grand');
+    expect(target.getAttribute('aria-pressed')).toBe('true');
+  });
+});

@@ -48,6 +48,7 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
   /** Change à chaque carte : les appuis venus d'une carte déjà quittée sont ignorés. */
   let cardToken = 0;
   let speakChecked = false;
+  let waitTimer: ReturnType<typeof setTimeout> | undefined;
 
   const fill = el('div');
   const bar = el(
@@ -84,6 +85,7 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
   /** Quitte l'écran : plus de son, plus d'écoute de la mise en arrière-plan. */
   function leave(): void {
     cardToken++;
+    clearTimeout(waitTimer);
     document.removeEventListener('visibilitychange', onVisibility);
     void app.voice.stop();
   }
@@ -134,12 +136,11 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
       // pas (demande d'autorisation laissée ouverte), on fait comme s'il n'y avait pas de micro.
       speakChecked = true;
       body.append(el('p', { class: 'consigne', text: T.session.wait }));
-      let timer: ReturnType<typeof setTimeout> | undefined;
       const noAnswer = new Promise<boolean>((resolve) => {
-        timer = setTimeout(() => resolve(false), CAN_LISTEN_DELAY);
+        waitTimer = setTimeout(() => resolve(false), CAN_LISTEN_DELAY);
       });
       void Promise.race([app.voice.canListen(), noAnswer]).then((ok) => {
-        clearTimeout(timer);
+        clearTimeout(waitTimer);
         if (token !== cardToken) return;
         if (ok) showCard();
         else {

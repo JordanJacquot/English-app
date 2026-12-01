@@ -65,7 +65,7 @@
   --juste-fond: #e3f3e8;
   --faux: #7a4b00;
   --faux-fond: #fdf0d5;
-  --focus: #e0a100;
+  --focus: #164867;
 
   --rayon: 1rem;
   --rayon-petit: 0.6rem;
@@ -152,7 +152,7 @@ p {
 }
 
 .aide {
-  font-size: 0.9rem;
+  font-size: 1rem;
   color: var(--texte-doux);
 }
 
@@ -580,7 +580,7 @@ p {
 }
 
 .lecon-etat {
-  font-size: 0.9rem;
+  font-size: 1rem;
   color: var(--texte-doux);
 }
 
