@@ -572,6 +572,24 @@ describe('Relier : tracer du doigt', () => {
     expect(lines('juste')).toHaveLength(1);
   });
 
+  it('capture implicite du mot de départ perdue quand le jeu capture : le tracé continue et se termine', async () => {
+    await openMatch();
+    layout();
+    const board = root.querySelector('.relier')!;
+    const start = en(HELLO);
+    pointer('pointerdown', start.querySelector('.relier-point')!, 205, 35);
+    pointer('pointermove', board, 300, 100);
+    expect(lines('en-cours')).toHaveLength(1);
+    // Au téléphone, le mot touché perd sa capture implicite quand le jeu prend la sienne ; l'événement remonte.
+    start.dispatchEvent(new PointerEvent('lostpointercapture', { bubbles: true, pointerId: 1 }));
+    expect(lines('en-cours')).toHaveLength(1);
+    expect(pressed(start)).toBe(true);
+    releaseOver(frWord(HELLO).querySelector('.relier-texte'));
+    pointer('pointerup', board, 450, 50);
+    expect(lines('juste')).toHaveLength(1);
+    expect(done(start)).toBe(true);
+  });
+
   it('les écouteurs posés sur la fenêtre partent avec le jeu', async () => {
     const add = vi.spyOn(window, 'addEventListener');
     await openMatch();

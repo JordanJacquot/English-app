@@ -292,8 +292,10 @@ function play(
   };
   window.addEventListener('pointerup', endOutside, { signal: life.signal });
   window.addEventListener('pointercancel', endOutside, { signal: life.signal });
+  // Seule la perte de la capture du jeu lui-même abandonne le tracé. Au téléphone, le mot touché perd sa capture
+  // implicite au moment où le jeu prend la sienne, et cet événement remonte jusqu'ici : il est ignoré.
   board.addEventListener('lostpointercapture', (e) => {
-    if (drag !== null && e.pointerId === drag.pointer) dropDrag();
+    if (e.target === board && drag !== null && e.pointerId === drag.pointer) dropDrag();
   });
 
   // Le clic après un appui du doigt, sur un mot (après son propre écouteur) ou sur le jeu : il ne compte plus.
