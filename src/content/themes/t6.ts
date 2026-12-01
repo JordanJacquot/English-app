@@ -13,7 +13,6 @@ export const t6: Theme = {
       items: [
         { id: 't6-l1-mother', en: 'Mother', fr: 'Mère', say: 'meuzeur', kind: 'word' },
         { id: 't6-l1-father', en: 'Father', fr: 'Père', say: 'fazeur', kind: 'word' },
-        { id: 't6-l1-son', en: 'Son', fr: 'Fils', say: 'seun', kind: 'word' },
         { id: 't6-l1-daughter', en: 'Daughter', fr: 'Fille', say: 'doteur', kind: 'word' },
         { id: 't6-l1-children', en: 'Children', fr: 'Enfants', say: 'tchildreun', kind: 'word' },
         { id: 't6-l1-husband', en: 'Husband', fr: 'Mari', say: 'heuzbeund', kind: 'word' },
@@ -25,6 +24,13 @@ export const t6: Theme = {
           say: 'aï hèv tou tchildreun',
           kind: 'phrase',
         },
+        {
+          id: 't6-l1-this-is-my-husband',
+          en: 'This is my husband.',
+          fr: 'Voici mon mari.',
+          say: 'ziss iz maï heuzbeund',
+          kind: 'phrase',
+        },
       ],
     },
     {
@@ -34,7 +40,7 @@ export const t6: Theme = {
       items: [
         { id: 't6-l2-weather', en: 'Weather', fr: "Le temps qu'il fait", say: 'ouèzeur', kind: 'word' },
         { id: 't6-l2-sunny', en: 'Sunny', fr: 'Ensoleillé', say: 'seuni', kind: 'word' },
-        { id: 't6-l2-rain', en: 'Rain', fr: 'La pluie', say: 'rèïn', kind: 'word' },
+        { id: 't6-l2-rain', en: 'Rain', fr: 'La pluie', say: 'rèïnn', kind: 'word' },
         { id: 't6-l2-hot', en: 'Hot', fr: 'Chaud', say: 'hot', kind: 'word' },
         { id: 't6-l2-cold', en: 'Cold', fr: 'Froid', say: 'kôld', kind: 'word' },
         { id: 't6-l2-it-is-sunny', en: 'It is sunny.', fr: 'Il y a du soleil.', say: 'it iz seuni', kind: 'phrase' },
@@ -53,7 +59,7 @@ export const t6: Theme = {
       themeId: 't6',
       title: "Ce que j'aime",
       items: [
-        { id: 't6-l3-like', en: 'Like', fr: 'Aimer', say: 'laïk', kind: 'word' },
+        { id: 't6-l3-like', en: 'Like', fr: 'Aimer bien', say: 'laïk', kind: 'word' },
         { id: 't6-l3-love', en: 'Love', fr: 'Adorer', say: 'leuv', kind: 'word' },
         { id: 't6-l3-favorite', en: 'Favorite', fr: 'Préféré', say: 'fèïvrit', kind: 'word' },
         { id: 't6-l3-dog', en: 'Dog', fr: 'Chien', say: 'dog', kind: 'word' },
@@ -63,7 +69,7 @@ export const t6: Theme = {
           id: 't6-l3-i-dont-like-the-cold',
           en: "I don't like the cold.",
           fr: "Je n'aime pas le froid.",
-          say: 'aï dônt laïk zeu kôld',
+          say: 'aï dônnt laïk zeu kôld',
           kind: 'phrase',
         },
         {
@@ -107,7 +113,7 @@ export const t6: Theme = {
       themeId: 't6',
       title: 'Rester en contact',
       items: [
-        { id: 't6-l5-phone', en: 'Phone', fr: 'Téléphone', say: 'fôn', kind: 'word' },
+        { id: 't6-l5-phone', en: 'Phone', fr: 'Téléphone', say: 'fônn', kind: 'word' },
         { id: 't6-l5-a-message', en: 'A message', fr: 'Un message', say: 'eu mèsidj', kind: 'word' },
         { id: 't6-l5-a-photo', en: 'A photo', fr: 'Une photo', say: 'eu fôtô', kind: 'word' },
         { id: 't6-l5-call-me', en: 'Call me', fr: 'Appelle-moi', say: 'kol mi', kind: 'word' },

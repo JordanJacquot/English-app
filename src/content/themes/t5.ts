@@ -93,7 +93,7 @@ export const t5: Theme = {
           id: 't5-l3-it-is-on-the-left',
           en: 'It is on the left.',
           fr: "C'est à gauche.",
-          say: 'it iz on zeu lèft',
+          say: 'it iz onn zeu lèft',
           kind: 'phrase',
         },
       ],
@@ -103,7 +103,7 @@ export const t5: Theme = {
       themeId: 't5',
       title: 'Les transports',
       items: [
-        { id: 't5-l4-train', en: 'Train', fr: 'Train', say: 'trèïn', kind: 'word' },
+        { id: 't5-l4-train', en: 'Train', fr: 'Train', say: 'trèïnn', kind: 'word' },
         { id: 't5-l4-bus', en: 'Bus', fr: 'Bus', say: 'beuss', kind: 'word' },
         { id: 't5-l4-station', en: 'Station', fr: 'Gare', say: 'stèïcheun', kind: 'word' },
         { id: 't5-l4-taxi', en: 'Taxi', fr: 'Taxi', say: 'tèksi', kind: 'word' },

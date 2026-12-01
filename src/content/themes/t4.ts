@@ -177,7 +177,7 @@ export const t4: Theme = {
           id: 't4-l5-can-i-pay-in-cash',
           en: 'Can I pay in cash?',
           fr: 'Est-ce que je peux payer en espèces ?',
-          say: 'kèn aï pèï in kèch',
+          say: 'kèn aï pèï inn kèch',
           kind: 'phrase',
         },
         {

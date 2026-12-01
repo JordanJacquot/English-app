@@ -4,7 +4,7 @@ import type { Theme } from '../types';
 // même transcription, seul ou dans une phrase, dans tous les thèmes :
 // th sourd = f (thank : fènk), th sonore = z (that : zèt, the : zeu, this : ziss),
 // son « a » de thank, am, and = è, son « a » long de far, father = a (far, fazeur),
-// son « i » long = i (please : pliz), son « aï » = aï (fine : faïn), son « èï » = èï (maybe : mèïbi),
+// son « i » long = i (please : pliz), son « aï » = aï (fine : faïnn), son « èï » = èï (maybe : mèïbi),
 // son « eu » de but, much = eu (meutch), et de même le son faible des syllabes sans accent
 // (a : eu, today : teudèï, welcome : ouèlkeum), son « eur » de work = eur (oueurk),
 // w = ou (we : oui), son « o » long = ô (no : nô), son « o » ouvert = o (not : not, call : kol, water : ouoteur),
@@ -13,6 +13,9 @@ import type { Theme } from '../types';
 // fin en -tion = cheun (station : stèïcheun), fin en -ble, -tle = beul, teul (table : tèïbeul, little : liteul),
 // s final prononcé après une voyelle = ss, pour qu'on ne le taise pas (yes : yèss, this : ziss, bus : beuss) ;
 // après une consonne il reste simple (six : siks, cats : kèts) ; le s qui sonne z s'écrit z (is : iz).
+// n final ou devant une consonne, après a, i, ï, o ou ô : nn, pour qu'on ne le lise pas en son nasal
+// (in : inn, fine : faïnn, phone : fônn, don't : dônnt, English : innglich) ; eun, èn, oun et la fin -ing restent
+// simples (seven : sèveun, ten : tèn, noon : noun, morning). from = freum, one = oueun (son « eu »).
 // Pas de ponctuation finale dans l'aide ; les virgules restent pour marquer la pause.
 
 export const t1: Theme = {
@@ -28,9 +31,9 @@ export const t1: Theme = {
         { id: 't1-l1-goodbye', en: 'Goodbye', fr: 'Au revoir', say: 'goud baï', kind: 'word' },
         { id: 't1-l1-good-evening', en: 'Good evening', fr: 'Bonsoir', say: 'goud ivning', kind: 'word' },
         { id: 't1-l1-good-night', en: 'Good night', fr: 'Bonne nuit', say: 'goud naït', kind: 'word' },
-        { id: 't1-l1-fine', en: 'Fine', fr: 'Bien', say: 'faïn', kind: 'word' },
+        { id: 't1-l1-fine', en: 'Fine', fr: 'Bien', say: 'faïnn', kind: 'word' },
         { id: 't1-l1-how-are-you', en: 'How are you?', fr: 'Comment ça va ?', say: 'haou ar you', kind: 'phrase' },
-        { id: 't1-l1-i-am-fine', en: 'I am fine.', fr: 'Je vais bien.', say: 'aï èm faïn', kind: 'phrase' },
+        { id: 't1-l1-i-am-fine', en: 'I am fine.', fr: 'Je vais bien.', say: 'aï èm faïnn', kind: 'phrase' },
       ],
     },
     {
@@ -88,10 +91,10 @@ export const t1: Theme = {
           id: 't1-l4-i-am-fine-and-you',
           en: 'I am fine, and you?',
           fr: 'Je vais bien, et toi ?',
-          say: 'aï èm faïn, ènd you',
+          say: 'aï èm faïnn, ènd you',
           kind: 'phrase',
         },
-        { id: 't1-l4-we-are-fine', en: 'We are fine.', fr: 'Nous allons bien.', say: 'oui ar faïn', kind: 'phrase' },
+        { id: 't1-l4-we-are-fine', en: 'We are fine.', fr: 'Nous allons bien.', say: 'oui ar faïnn', kind: 'phrase' },
       ],
     },
     {
@@ -103,12 +106,12 @@ export const t1: Theme = {
         { id: 't1-l5-speak', en: 'Speak', fr: 'Parler', say: 'spik', kind: 'word' },
         { id: 't1-l5-slowly', en: 'Slowly', fr: 'Lentement', say: 'slôli', kind: 'word' },
         { id: 't1-l5-repeat', en: 'Repeat', fr: 'Répéter', say: 'ripit', kind: 'word' },
-        { id: 't1-l5-english', en: 'English', fr: 'Anglais', say: 'inglich', kind: 'word' },
+        { id: 't1-l5-english', en: 'English', fr: 'Anglais', say: 'innglich', kind: 'word' },
         {
           id: 't1-l5-i-dont-understand',
           en: "I don't understand.",
           fr: 'Je ne comprends pas.',
-          say: 'aï dônt eundeurstènd',
+          say: 'aï dônnt eundeurstènd',
           kind: 'phrase',
         },
         {
