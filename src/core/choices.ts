@@ -26,13 +26,25 @@ export function pickChoices(item: Item, field: 'fr' | 'en', rng: Rng): string[] 
   const lesson = lessonOf(item.id);
   const theme = THEMES.find((t) => t.id === lesson?.themeId);
   const lessonItems = lesson?.items ?? [];
-  const pools: Item[][] = [
-    lessonItems.filter((i) => i.kind === item.kind),
-    lessonItems,
-    theme?.lessons.flatMap((l) => l.items) ?? [],
-    allLessons().flatMap((l) => l.items),
-  ];
+  return pickChoicesFrom(
+    item,
+    field,
+    [
+      lessonItems.filter((i) => i.kind === item.kind),
+      lessonItems,
+      theme?.lessons.flatMap((l) => l.items) ?? [],
+      allLessons().flatMap((l) => l.items),
+    ],
+    rng,
+  );
+}
 
+/**
+ * Comme pickChoices, avec les réserves de mauvaises réponses données dans l'ordre de préférence. Un candidat qui a
+ * la même question que l'élément (l'autre champ, normalisé) est écarté : ce serait aussi une bonne réponse.
+ */
+export function pickChoicesFrom(item: Item, field: 'fr' | 'en', pools: Item[][], rng: Rng): string[] {
+  const question: 'fr' | 'en' = field === 'fr' ? 'en' : 'fr';
   const right = item[field];
   const taken = new Set([norm(right)]);
   const wrong: string[] = [];
@@ -41,6 +53,7 @@ export function pickChoices(item: Item, field: 'fr' | 'en', rng: Rng): string[] 
       if (wrong.length === CHOICE_COUNT - 1) break;
       const text = other[field];
       if (taken.has(norm(text))) continue;
+      if (norm(other[question]) === norm(item[question])) continue;
       taken.add(norm(text));
       wrong.push(text);
     }

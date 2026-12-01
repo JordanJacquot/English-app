@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { pickChoices } from '../../src/core/choices';
-import { THEMES, allLessons, lessonOf } from '../../src/content';
+import { pickChoices, pickChoicesFrom } from '../../src/core/choices';
+import { allLessons, lessonOf } from '../../src/content';
 import type { Item } from '../../src/content/types';
 import { seeded } from '../helpers/rng';
 
@@ -68,22 +68,33 @@ describe('choix multiples', () => {
     }
   });
 
-  it('va chercher dans le même thème quand la leçon ne suffit pas', () => {
-    const theme = THEMES[0];
-    const lesson = theme.lessons[0];
-    // Une leçon réduite à un seul élément : les mauvaises réponses viennent du reste du thème.
-    const lonely: Item = { ...lesson.items[0], id: 'essai-seul', en: 'Zzz', fr: 'Zzz' };
-    const original = lesson.items;
-    lesson.items = [lonely];
-    try {
-      const themeTexts = new Set(
-        theme.lessons.flatMap((l) => l.items).map((i) => norm(i.fr)),
-      );
-      const wrong = pickChoices(lonely, 'fr', seeded(5)).filter((c) => c !== lonely.fr);
-      expect(wrong).toHaveLength(2);
-      for (const w of wrong) expect(themeTexts.has(norm(w))).toBe(true);
-    } finally {
-      lesson.items = original;
+  it('passe à la réserve suivante quand la première ne suffit pas', () => {
+    const lonely = mk('seul', 'Zzz', 'Zzz');
+    const next = [mk('a', 'Apple', 'Pomme'), mk('b', 'Bread', 'Pain')];
+    const last = [mk('c', 'Cheese', 'Fromage')];
+    for (let seed = 0; seed < 20; seed++) {
+      const choices = pickChoicesFrom(lonely, 'fr', [[lonely], next, last], seeded(seed));
+      expect([...choices].sort()).toEqual(['Pain', 'Pomme', 'Zzz']);
+    }
+  });
+
+  it("n'offre jamais comme mauvaise réponse un élément qui a la même question", () => {
+    // Deux synonymes : même français, anglais différent ; et l'inverse.
+    const big = mk('big', 'Big', 'Grand');
+    const large = mk('large', 'Large', ' grand ');
+    const tall = mk('tall', 'big', 'Haut');
+    const others = [mk('a', 'Apple', 'Pomme'), mk('b', 'Bread', 'Pain'), mk('c', 'Cheese', 'Fromage')];
+    for (let seed = 0; seed < 30; seed++) {
+      const en = pickChoicesFrom(big, 'en', [[big, large, ...others]], seeded(seed));
+      expect(en).toHaveLength(3);
+      expect(en).not.toContain('Large');
+      const fr = pickChoicesFrom(big, 'fr', [[big, tall, ...others]], seeded(seed));
+      expect(fr).toHaveLength(3);
+      expect(fr).not.toContain('Haut');
     }
   });
 });
+
+function mk(id: string, en: string, fr: string): Item {
+  return { id, en, fr, say: '', kind: 'word' };
+}

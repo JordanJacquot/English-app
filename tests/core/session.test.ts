@@ -65,6 +65,18 @@ describe('leçon en cours', () => {
   it('rien quand tout est fini', () => {
     expect(currentLesson(finishedProgress())).toBeNull();
   });
+
+  it('saute une leçon non marquée faite dont tout est déjà vu', () => {
+    const p = emptyProgress();
+    for (const item of lessons[0].items) p.items[item.id] = state(1, addDays(today, 2));
+    expect(currentLesson(p)?.id).toBe(lessons[1].id);
+  });
+
+  it('rien quand tout est vu, même sans leçon marquée faite', () => {
+    const p = finishedProgress();
+    p.lessonsDone = [];
+    expect(currentLesson(p)).toBeNull();
+  });
 });
 
 describe('éléments à revoir', () => {
@@ -251,6 +263,26 @@ describe('séance du jour', () => {
     expect(plan.kind).toBe('daily');
     expect(plan.scored).toBe(true);
     expect(ids(plan.cards)).toEqual([programItems[3].id]);
+  });
+
+  it('leçon en cours toute vue mais pas marquée faite : nouveautés de la leçon suivante', () => {
+    const p = emptyProgress();
+    for (const item of lessons[0].items) p.items[item.id] = state(1, addDays(today, 2));
+    const plan = planDaily(p, today, seeded(1));
+    expect(plan.cards.length).toBeGreaterThan(0);
+    const fresh = lessons[1].items.slice(0, MAX_NEW).map((i) => i.id);
+    expect(ids(plan.cards.filter((c) => c.type === 'discover'))).toEqual(fresh);
+    expect(plan.lessonId).toBe(lessons[1].id);
+  });
+
+  it('jamais 0 carte tant qu\'il reste du contenu non vu', () => {
+    for (let k = 0; k < lessons.length; k++) {
+      const p = emptyProgress();
+      for (const l of lessons.slice(0, k)) for (const item of l.items) p.items[item.id] = state(1, addDays(today, 2));
+      const plan = planDaily(p, today, seeded(1));
+      expect(plan.kind).toBe('daily');
+      expect(plan.cards.length).toBeGreaterThan(0);
+    }
   });
 
   it('même séance à graine égale', () => {

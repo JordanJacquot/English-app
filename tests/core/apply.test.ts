@@ -111,9 +111,11 @@ describe('report des résultats', () => {
     const base = oneDue(2);
     const plan = planDaily(base, today, seeded(1));
     const r = allResults(plan, true);
+    // « Le second appel seul », calculé sur une copie prise avant tout appel.
+    const pristine = structuredClone(base);
+    const alone = applySession(pristine, plan, r, today, true);
     const partial = applySession(base, plan, r.slice(0, 5), today, false);
     const after = applySession(base, plan, r, today, true);
-    const alone = applySession(base, plan, r, today, true);
     expect(partial).not.toEqual(after);
     expect(after).toEqual(alone);
     expect(after.items[programItems[0].id].level).toBe(3);
@@ -185,7 +187,7 @@ describe('report des résultats', () => {
     expect(applySession(base, plan, allResults(plan, true), today, true).lastDailyDone).toBeNull();
   });
 
-  it('une séance de révision libre finie ne compte pas comme séance du jour', () => {
+  it('une séance de révision libre finie compte comme séance du jour ; pas finie, non', () => {
     const base = emptyProgress();
     programItems.forEach((item) => {
       base.items[item.id] = state(3, addDays(today, 2));
@@ -193,6 +195,52 @@ describe('report des résultats', () => {
     base.lessonsDone = lessons.map((l) => l.id);
     const plan = planDaily(base, today, seeded(1));
     expect(plan.kind).toBe('review');
-    expect(applySession(base, plan, allResults(plan, true), today, true).lastDailyDone).toBeNull();
+    const r = allResults(plan, true);
+    expect(applySession(base, plan, r, today, true).lastDailyDone).toBe(today);
+    expect(applySession(base, plan, r, today, false).lastDailyDone).toBeNull();
+  });
+});
+
+describe('faire la leçon en cours avec des éléments déjà vus', () => {
+  /** Leçon en cours à moitié vue : la première moitié déjà vue, pas encore à revoir. */
+  function halfSeen(): { base: Progress; seen: string[] } {
+    const lesson = lessons[0];
+    const base = emptyProgress();
+    const seen = lesson.items.slice(0, Math.max(1, Math.floor(lesson.items.length / 2))).map((i) => i.id);
+    // Vus ou révisés plus tôt dans la journée, ou avant : échéance demain ou après.
+    seen.forEach((id, i) => {
+      base.items[id] = i === 0 ? firstSeen(today) : state(2, addDays(today, i));
+    });
+    return { base, seen };
+  }
+
+  it('tout réussi : les éléments pas encore à revoir restent strictement inchangés', () => {
+    const { base, seen } = halfSeen();
+    const plan = planLesson(base, lessons[0].id, seeded(1));
+    expect(plan.scored).toBe(true);
+    const out = applySession(base, plan, allResults(plan, true), today, true);
+    for (const id of seen) expect(out.items[id]).toEqual(base.items[id]);
+    for (const item of lessons[0].items) {
+      if (!seen.includes(item.id)) expect(out.items[item.id]).toEqual(firstSeen(today));
+    }
+  });
+
+  it('une erreur sur un élément pas encore à revoir : il retombe au niveau 1', () => {
+    const { base, seen } = halfSeen();
+    base.items[seen[0]] = state(3, addDays(today, 3));
+    const plan = planLesson(base, lessons[0].id, seeded(1));
+    const results = allResults(plan, true).map((r) =>
+      r.itemId === seen[0] && r.type === 'recognize' ? { ...r, correct: false } : r,
+    );
+    const out = applySession(base, plan, results, today, true);
+    expect(out.items[seen[0]]).toEqual(firstSeen(today));
+  });
+
+  it('un élément à revoir aujourd\'hui et réussi monte toujours', () => {
+    const { base, seen } = halfSeen();
+    base.items[seen[0]] = state(2, today);
+    const plan = planLesson(base, lessons[0].id, seeded(1));
+    const out = applySession(base, plan, allResults(plan, true), today, true);
+    expect(out.items[seen[0]]).toEqual(review(state(2, today), true, today));
   });
 });

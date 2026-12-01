@@ -1,7 +1,7 @@
 import { allLessons } from '../content';
 import type { Day } from './dates';
 import type { Progress } from './progress';
-import { firstSeen, review, type ItemState } from './srs';
+import { firstSeen, isDue, review, type ItemState } from './srs';
 import type { CardResult, CardType, SessionPlan } from './session';
 
 /** Les cartes qui ne comptent jamais dans la note d'un élément. */
@@ -30,7 +30,10 @@ export function applySession(
     }
     if (!plan.scored) continue;
     const scored = list.filter((r) => !UNSCORED.includes(r.type));
-    if (scored.length > 0) items[id] = review(before, scored.every((r) => r.correct), today);
+    if (scored.length === 0) continue;
+    // Une erreur ramène au niveau 1 ; un sans-faute ne fait monter que si l'élément était à revoir ce jour.
+    if (!scored.every((r) => r.correct)) items[id] = review(before, false, today);
+    else if (isDue(before, today)) items[id] = review(before, true, today);
   }
 
   const lessonsDone = [...base.lessonsDone];
@@ -47,7 +50,8 @@ export function applySession(
     items,
     lessonsDone,
     daysVisited,
-    lastDailyDone: finished && plan.kind === 'daily' ? today : base.lastDailyDone,
+    // La révision libre du programme fini tient lieu de séance du jour ; une leçon refaite, non.
+    lastDailyDone: finished && plan.kind !== 'lesson' ? today : base.lastDailyDone,
     settings: { ...base.settings },
   };
 }

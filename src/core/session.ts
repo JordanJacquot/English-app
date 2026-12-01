@@ -47,9 +47,16 @@ function reviewType(item: Item, s: ItemState): CardType {
   return 'translate';
 }
 
-/** Première leçon absente de lessonsDone ; null si tout est fini. */
+/**
+ * Première leçon absente de lessonsDone qui a encore au moins un élément pas vu ; null s'il n'y en a aucune.
+ * Une leçon toute vue mais non marquée faite (données réparées) est sautée, pour ne jamais donner une séance vide.
+ */
 export function currentLesson(p: Progress): Lesson | null {
-  return allLessons().find((l) => !p.lessonsDone.includes(l.id)) ?? null;
+  return (
+    allLessons().find(
+      (l) => !p.lessonsDone.includes(l.id) && l.items.some((item) => p.items[item.id] === undefined),
+    ) ?? null
+  );
 }
 
 /** Les éléments appris qui existent dans le programme, triés par échéance puis dans l'ordre du programme. */
