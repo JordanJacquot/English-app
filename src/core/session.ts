@@ -4,22 +4,26 @@ import { PATTERNS } from '../content/patterns';
 import type { Pattern } from '../content/patterns/types';
 import { DIALOGUES, sceneOf } from '../content/dialogues';
 import type { Dialogue } from '../content/dialogues/types';
-import type { Day } from './dates';
+import { addDays, type Day } from './dates';
 import type { Progress } from './progress';
 import { isDue, type ItemState } from './srs';
 import { pickChoices, shuffle, type Rng } from './choices';
 import {
+  MATCH_PAIRS,
+  MEMORY_PAIRS,
   buildCardAt,
   canBuildAt,
   canHear,
   canSpell,
   gameCard,
+  gameGroup,
   gapCard,
   hearCardAt,
   replyCard,
   replyTurns,
   sceneCard,
   spellCard,
+  spellTarget,
   trueFalseCard,
 } from './exercises';
 import { isDifficult } from './skills';
@@ -86,7 +90,7 @@ export interface SessionPlan {
 }
 
 /**
- * Au plus NEW_MAX nouveautés par séance ; au plus DAILY_CAP cartes dans une séance du jour, jeu non compris ; au
+ * Au plus NEW_MAX nouveautés par séance ; au plus DAILY_CAP cartes dans une séance du jour, jeux non compris ; au
  * plus MAX_SPEAK cartes dire ; au plus WARMUP_FIRST révisions avant la leçon (scène ou première découverte) ; au
  * plus PRACTICE_MAX cartes comprendre, autant de fabriquer et de répondre.
  */
@@ -96,29 +100,59 @@ export const NEW_MAX = 4,
   WARMUP_FIRST = 3,
   PRACTICE_MAX = 2;
 
-/** La famille « choix » : les exercices où l'on choisit parmi des propositions. */
-export const CHOICE_FAMILY: readonly CardType[] = ['recognize', 'truefalse', 'listen', 'translate'];
-/** Jamais plus de CHOICE_RUN_MAX cartes de la famille « choix » à la suite. */
-export const CHOICE_RUN_MAX = 2;
-/** Au plus cette part de cartes « choix » parmi les exercices d'une séance d'au moins CHOICE_SHARE_FROM exercices. */
-export const CHOICE_SHARE_MAX = 0.45;
-export const CHOICE_SHARE_FROM = 10;
+/**
+ * Le geste que demande chaque sorte de carte : choisir une réponse proposée, assembler des morceaux (lettres, mots),
+ * dire à voix haute, jouer (paires, relier), ou suivre (découvrir, écouter la scène). La variété d'une séance se
+ * compte en gestes, pas en sortes.
+ */
+export type Gesture = 'choisir' | 'assembler' | 'dire' | 'jouer' | 'suivre';
+export const GESTURE_OF: Readonly<Record<CardType, Gesture>> = {
+  recognize: 'choisir',
+  truefalse: 'choisir',
+  listen: 'choisir',
+  translate: 'choisir',
+  hear: 'choisir',
+  reply: 'choisir',
+  gap: 'choisir',
+  order: 'assembler',
+  build: 'assembler',
+  spell: 'assembler',
+  speak: 'dire',
+  memory: 'jouer',
+  match: 'jouer',
+  discover: 'suivre',
+  scene: 'suivre',
+};
+/** Jamais plus de CHOICE_RUN_MAX cartes « choisir » à la suite, dans la séance prévue comme dans la séance jouée. */
+export const CHOICE_RUN_MAX = 3;
+/**
+ * Au plus CHOICE_SHARE_MAX de cartes « choisir » parmi les exercices (tout sauf les cartes « suivre » et le jeu
+ * final) d'une séance d'au moins CHOICE_SHARE_FROM exercices ; CHOICE_SHARE_HARD quand plus de la moitié des
+ * éléments de la séance résistent. Le planificateur tient cette part dans toute séance, petite ou grande.
+ */
+export const CHOICE_SHARE_MAX = 0.55,
+  CHOICE_SHARE_HARD = 0.65,
+  CHOICE_SHARE_FROM = 10;
+/** Un mot court : au plus SHORT_SPELL lettres. Épeler est permis le jour de sa découverte, et s'il résiste. */
+export const SHORT_SPELL = 6;
 
 /**
  * Le rattrapage : selon le nombre de mots dus avant la séance (au plus `maxDue`), combien de révisions et de
- * nouveautés. Plus il y a de retard, plus on révise et moins on découvre. Au-delà de 45 mots dus (et non 60) : la
- * simulation montre que la pile de mots dus se stabilise juste sous ce seuil ; à 60 elle dépassait 60 au jour 60.
+ * nouveautés ; au-delà de 45 mots dus, une nouveauté un jour sur trois seulement (`every` : selon le rang du jour),
+ * pour qu'une élève en retard découvre encore, lentement, sans jamais s'arrêter pour toujours.
  */
-export const CATCH_UP: readonly { maxDue: number; reviews: number; fresh: number }[] = [
-  { maxDue: 12, reviews: 6, fresh: 4 },
-  { maxDue: 30, reviews: 8, fresh: 4 },
-  { maxDue: 45, reviews: 10, fresh: 2 },
-  { maxDue: Infinity, reviews: 12, fresh: 0 },
+export const CATCH_UP: readonly { maxDue: number; reviews: number; fresh: number; every: number }[] = [
+  { maxDue: 12, reviews: 6, fresh: 4, every: 1 },
+  { maxDue: 30, reviews: 8, fresh: 4, every: 1 },
+  { maxDue: 45, reviews: 12, fresh: 2, every: 1 },
+  { maxDue: Infinity, reviews: 14, fresh: 1, every: 3 },
 ];
 /** À partir de ce nombre de mots qui résistent, au plus SLOW_FRESH nouveautés par séance. */
 export const DIFFICULT_SLOWDOWN = 12,
   SLOW_FRESH = 2;
 
+/** Jamais moins de MIN_REVIEWS révisions quand des mots sont dus (borne, variété). */
+const MIN_REVIEWS = 4;
 /** Au plus DIFFICULT_MAX mots dans la séance « revoir les mots qui résistent ». */
 const DIFFICULT_MAX = 10;
 /** Le premier exercice d'une nouveauté, le jour où elle est découverte. */
@@ -127,7 +161,8 @@ const FIRST_NEW: readonly CardType[] = ['recognize', 'truefalse', 'listen'];
 const PRODUCTION: readonly CardType[] = ['translate', 'spell', 'order'];
 const GAMES: readonly CardType[] = ['match', 'memory'];
 
-const isChoice = (t: CardType): boolean => CHOICE_FAMILY.includes(t);
+const isChoice = (t: CardType): boolean => GESTURE_OF[t] === 'choisir';
+const isGameType = (t: CardType): boolean => GAMES.includes(t);
 
 /** Une carte simple, avec ses 3 choix pour les choix multiples. */
 function card(type: CardType, item: Item, rng: Rng): Card {
@@ -188,9 +223,22 @@ export function dailyQuota(p: Progress, today: Day): { reviews: number; fresh: n
   const due = dueItems(p, today).length;
   const step = CATCH_UP.find((s) => due <= s.maxDue) ?? CATCH_UP[CATCH_UP.length - 1];
   const difficult = Object.values(p.items).filter(isDifficult).length;
-  const fresh = difficult >= DIFFICULT_SLOWDOWN ? Math.min(step.fresh, SLOW_FRESH) : step.fresh;
+  const offered = dayRank(p, today) % step.every === 0 ? step.fresh : 0;
+  const fresh = difficult >= DIFFICULT_SLOWDOWN ? Math.min(offered, SLOW_FRESH) : offered;
   return { reviews: step.reviews, fresh };
 }
+
+/**
+ * Vrai pour un élément vu pour la première fois aujourd'hui, dans une séance plus tôt : niveau 1 et échéance
+ * demain. C'est exactement l'état que laisse `firstSeen(today)` : une découverte du jour, ou un mot raté aujourd'hui
+ * (remis au niveau 1), qui mérite la même douceur. Sans jour connu, faux.
+ */
+export function newToday(s: ItemState, today: Day | null): boolean {
+  return today !== null && s.level === 1 && s.due === addDays(today, 1);
+}
+
+/** Un mot qu'on peut épeler le jour de sa découverte, ou quand il résiste : au plus SHORT_SPELL lettres. */
+const shortSpell = (item: Item): boolean => canSpell(item) && spellTarget(item).length <= SHORT_SPELL;
 
 /** Vrai si un mot manquant peut être tiré pour cette phrase (sans hasard : la réponse ne dépend que de la phrase). */
 const gapViable = new Map<string, boolean>();
@@ -225,10 +273,25 @@ function guided(item: Item): CardType[] {
 }
 
 /**
- * Ce que les règles permettent pour un élément déjà vu : son dernier exercice écarté s'il reste au moins deux autres
- * sortes, puis seulement les guidés s'il résiste, ou seulement la production à partir du niveau 3, quand il y en a.
+ * Les exercices d'un élément le jour de sa découverte : guidés (reconnaître, vrai ou faux, écouter), épeler pour un
+ * mot court (les lettres sont données), mot manquant et remettre dans l'ordre pour une phrase ; jamais traduire.
  */
-function allowedFor(item: Item, s: ItemState, voice: boolean): CardType[] {
+function sameDay(item: Item, voice: boolean): CardType[] {
+  if (item.kind === 'phrase') return [...firstNew(voice), ...(canGap(item) ? ['gap' as const] : []), 'order'];
+  return [...firstNew(voice), ...(voice && shortSpell(item) ? ['spell' as const] : [])];
+}
+
+/**
+ * Ce que les règles permettent pour un élément déjà vu : vu pour la première fois aujourd'hui, les exercices du
+ * jour de la découverte ; sinon son dernier exercice écarté s'il reste au moins deux autres sortes, puis seulement
+ * les guidés s'il résiste, ou seulement la production à partir du niveau 3, quand il y en a.
+ */
+function allowedFor(item: Item, s: ItemState, voice: boolean, today: Day | null): CardType[] {
+  if (newToday(s, today)) {
+    const options = sameDay(item, voice);
+    const kept = options.filter((t) => t !== s.last);
+    return kept.length >= 2 ? kept : options;
+  }
   let options = candidates(item, voice);
   const narrow = (keep: (t: CardType) => boolean): void => {
     const kept = options.filter(keep);
@@ -243,11 +306,15 @@ function allowedFor(item: Item, s: ItemState, voice: boolean): CardType[] {
 }
 
 /**
- * Vrai si les règles ne laissent à cet élément déjà vu que des exercices de la famille « choix » (un mot qui
- * résiste, par exemple) : ses cartes ne comptent alors pas contre la part maximale de cette famille.
+ * Les sortes « assembler » qu'on peut donner à un élément à la place d'une carte « choisir » (ou en plus) : jamais
+ * son dernier exercice. Le jour de sa découverte, ou s'il résiste : épeler un mot court (avec la voix anglaise),
+ * remettre une phrase dans l'ordre. Un élément qui résiste a fait au moins deux erreurs, donc déjà été vu au moins
+ * deux fois. Sinon : les sortes « assembler » que ses règles permettent.
  */
-export function choiceOnly(item: Item, s: ItemState, voice = true): boolean {
-  return allowedFor(item, s, voice).every(isChoice);
+function assembleFor(item: Item, s: ItemState | undefined, voice: boolean, today: Day | null): CardType[] {
+  const gentle = (): CardType[] => (item.kind === 'phrase' ? ['order'] : voice && shortSpell(item) ? ['spell'] : []);
+  const options = s === undefined || newToday(s, today) || isDifficult(s) ? gentle() : allowedFor(item, s, voice, today);
+  return options.filter((t) => GESTURE_OF[t] === 'assembler' && t !== s?.last);
 }
 
 /** La carte d'un exercice pour un élément. */
@@ -259,7 +326,7 @@ function exerciseCard(type: CardType, item: Item, rng: Rng): Card {
 }
 
 /** Le rôle d'une carte dans la composition : ce qui décide de ce qu'on peut retirer ou changer. */
-type Role = 'review' | 'scene' | 'discover' | 'first' | 'second' | 'practice' | 'speak';
+type Role = 'review' | 'scene' | 'discover' | 'first' | 'second' | 'extra' | 'practice' | 'speak';
 
 /** Une carte prévue, avec son rôle. */
 interface Slot {
@@ -297,13 +364,13 @@ class Composer {
 
   /**
    * Choisit un exercice parmi `pool` pour l'élément : jamais une sorte qu'il a déjà dans la séance ; la sorte la
-   * moins présente dans la séance, une sorte hors de la famille « choix » passant devant à égalité (`nonChoice` :
+   * moins présente dans la séance, une sorte hors du geste « choisir » passant devant à égalité (`nonChoice` :
    * toujours devant) ; au hasard entre égales. null si rien n'est possible.
    */
   exercise(item: Item, pool: readonly CardType[], nonChoice = false): Card | null {
     const options = pool.filter((t) => !this.has(item.id, t));
     if (options.length === 0) return null;
-    // À égalité : hors « choix » et traduire (le plus exigeant des « choix ») d'abord, puis les autres.
+    // À égalité : hors « choisir » et traduire (le plus exigeant des « choisir ») d'abord, puis les autres.
     const tie = (t: CardType): number => (!isChoice(t) || t === 'translate' ? 0 : 0.5);
     const rank = (t: CardType): number => (nonChoice && isChoice(t) ? 100 : 0) + this.uses(t) + tie(t);
     const best = Math.min(...options.map(rank));
@@ -319,6 +386,8 @@ class Composer {
 interface ArrangeRules {
   /** La carte qui ouvre la leçon (la scène, sinon la première découverte) vient au plus tard à ce rang. */
   startBy: number | null;
+  /** Le jeu de paires du milieu : après les découvertes de ses mots, pas dans le premier tiers, jamais en dernier. */
+  mid: Card | null;
 }
 
 /** Le nombre d'essais de l'arrangement avant d'y renoncer. */
@@ -328,23 +397,38 @@ const ARRANGE_BUDGET = 6000;
 const lessonStart = (cards: Card[]): Card | undefined =>
   cards.find((c) => c.type === 'scene') ?? cards.find((c) => c.type === 'discover');
 
+/** Vrai si le jeu du milieu doit encore attendre la découverte d'un de ses mots. */
+const waitsForDiscover = (mid: Card, rest: Card[]): boolean => {
+  const words = new Set((mid.group ?? [mid.item]).map((i) => i.id));
+  return rest.some((o) => o.type === 'discover' && words.has(o.item.id));
+};
+
 /**
- * Range les cartes (sans le jeu) : jamais deux voisines de même sorte, sauf des découvertes groupées (au plus
- * NEW_MAX) ; jamais plus de CHOICE_RUN_MAX cartes « choix » à la suite ; la scène avant les découvertes ; les cartes
- * d'un même élément dans l'ordre reçu (un exercice après sa découverte) ; la leçon ouverte au plus tard au rang
- * `startBy`. Suit l'ordre reçu autant que possible, sépare de préférence deux cartes d'un même élément, revient en
- * arrière au besoin. null si aucun arrangement n'est trouvé.
+ * Range les cartes (sans le jeu final) : jamais deux voisines de même sorte, sauf des découvertes groupées (au plus
+ * NEW_MAX) ; jamais plus de CHOICE_RUN_MAX cartes « choisir » à la suite ; la scène avant les découvertes ; les
+ * cartes d'un même élément dans l'ordre reçu (un exercice après sa découverte) ; la leçon ouverte au plus tard au
+ * rang `startBy` ; le jeu du milieu à sa place. Suit l'ordre reçu autant que possible, sépare de préférence deux
+ * cartes d'un même élément, revient en arrière au besoin. null si aucun arrangement n'est trouvé.
  */
 function arrange(cards: Card[], rules: ArrangeRules): Card[] | null {
   let budget = ARRANGE_BUDGET;
   const start = lessonStart(cards);
+  const total = cards.length;
   const choices = (list: Card[]): number => list.filter((c) => isChoice(c.type)).length;
 
   const allowedNext = (c: Card, rest: Card[], out: Card[]): boolean => {
     const before = out.at(-1);
-    // L'ordre reçu entre cartes d'un même élément ; les découvertes après la scène.
-    const at = rest.indexOf(c);
-    if (rest.slice(0, at).some((o) => o.item.id === c.item.id)) return false;
+    const left = rest.filter((o) => o !== c);
+    if (c === rules.mid) {
+      if (waitsForDiscover(c, rest) || out.length < Math.floor(total / 3) || left.length === 0) return false;
+    } else {
+      // L'ordre reçu entre cartes d'un même élément (le jeu du milieu n'en fait pas partie) ; les découvertes après
+      // la scène.
+      const at = rest.indexOf(c);
+      if (rest.slice(0, at).some((o) => o !== rules.mid && o.item.id === c.item.id)) return false;
+      // Le jeu du milieu ne peut pas finir la suite.
+      if (left.length === 1 && left[0] === rules.mid) return false;
+    }
     if (c.type === 'discover' && rest.some((o) => o.type === 'scene')) return false;
     if (start !== undefined && rules.startBy !== null && rest.includes(start) && out.length >= rules.startBy && c !== start) {
       return false;
@@ -359,7 +443,6 @@ function arrange(cards: Card[], rules: ArrangeRules): Card[] | null {
     for (let i = out.length - 1; i >= 0 && isChoice(out[i].type); i--) run++;
     if (isChoice(c.type) && run >= CHOICE_RUN_MAX) return false;
     // Ce qui reste doit encore pouvoir se ranger.
-    const left = rest.filter((o) => o !== c);
     const runAfter = isChoice(c.type) ? run + 1 : 0;
     if (choices(left) > CHOICE_RUN_MAX - runAfter + CHOICE_RUN_MAX * (left.length - choices(left))) return false;
     const m = left.length;
@@ -393,10 +476,11 @@ function arrange(cards: Card[], rules: ArrangeRules): Card[] | null {
 
 /**
  * Quand aucun arrangement ne tient : carte par carte, la première possible, sinon la première qui n'est pas de la
- * même sorte, sinon la première ; l'ordre entre cartes d'un même élément reste.
+ * même sorte, sinon la première ; l'ordre entre cartes d'un même élément reste. Le jeu du milieu est remis ensuite
+ * au milieu, après les découvertes de ses mots.
  */
-function arrangeGreedy(cards: Card[]): Card[] {
-  const rest = [...cards];
+function arrangeGreedy(cards: Card[], mid: Card | null): Card[] {
+  const rest = cards.filter((c) => c !== mid);
   const out: Card[] = [];
   while (rest.length > 0) {
     const ready = rest.filter(
@@ -408,6 +492,11 @@ function arrangeGreedy(cards: Card[]): Card[] {
     const next = ready.find((c) => c.type !== before?.type || c.type === 'discover') ?? ready[0] ?? rest[0];
     out.push(next);
     rest.splice(rest.indexOf(next), 1);
+  }
+  if (mid !== null) {
+    const words = new Set((mid.group ?? [mid.item]).map((i) => i.id));
+    const after = out.reduce((last, c, i) => (c.type === 'discover' && words.has(c.item.id) ? i + 1 : last), 0);
+    out.splice(Math.min(out.length - 1, Math.max(after, Math.floor(out.length / 2))), 0, mid);
   }
   return out;
 }
@@ -422,7 +511,7 @@ function arrangeOrDrop(cards: Card[], rules: ArrangeRules, dropOrder: (cards: Ca
     const found = arrange(current, rules);
     if (found !== null) return found;
     const victim = dropOrder(current)[0];
-    if (victim === undefined) return arrangeGreedy(current);
+    if (victim === undefined) return arrangeGreedy(current, rules.mid);
     current = current.filter((c) => c !== victim);
   }
 }
@@ -432,11 +521,61 @@ function dayRank(p: Progress, today: Day | null): number {
   return p.daysVisited.filter((d) => d !== today).length + 1;
 }
 
-/** Le jeu, après toutes les cartes : ses mots viennent d'abord de la séance. */
-function gameFor(p: Progress, dayCount: number, cards: Card[], rng: Rng): Card | null {
-  if (cards.length === 0) return null;
-  const preferred = [...new Set(cards.map((c) => c.item))];
-  return gameCard(p, preferred, dayCount, rng);
+/** Les éléments du programme d'une liste de cartes, sans doublon, dans l'ordre (les éléments fabriqués exclus). */
+function programItemsOf(slots: Slot[]): Item[] {
+  const out = new Map<string, Item>();
+  for (const s of slots) if (s.role !== 'practice' && s.role !== 'scene' && !out.has(s.card.item.id)) out.set(s.card.item.id, s.card.item);
+  return [...out.values()];
+}
+
+/** Vrai si plus de la moitié des éléments de la séance résistent. */
+function dominated(p: Progress, slots: Slot[]): boolean {
+  const items = programItemsOf(slots);
+  const hard = items.filter((i) => p.items[i.id] !== undefined && isDifficult(p.items[i.id]));
+  return hard.length * 2 > items.length;
+}
+
+/**
+ * Le jeu de paires du milieu de la séance (4 paires, geste « jouer », jamais noté ni remis). Ses mots : d'abord les
+ * nouveautés de la séance, les mots découverts plus tôt dans la journée, puis les mots récents (niveau 1 ou 2), puis
+ * ceux qui résistent et les autres révisions ; dans une séance où la plupart des éléments résistent, ceux qui
+ * résistent d'abord. À défaut, des mots appris. null s'il n'y a pas 4 mots courts.
+ */
+function midGame(p: Progress, today: Day | null, slots: Slot[], fresh: Item[], rng: Rng): Card | null {
+  const items = programItemsOf(slots);
+  const st = (i: Item): ItemState | undefined => p.items[i.id];
+  const hard = items.filter((i) => st(i) !== undefined && isDifficult(st(i)!));
+  const seen = items.filter((i) => st(i) !== undefined);
+  const recent = seen.filter((i) => st(i)!.level <= 2);
+  const todays = allLessons()
+    .flatMap((l) => l.items)
+    .filter((i) => st(i) !== undefined && newToday(st(i)!, today));
+  const tiers = dominated(p, slots)
+    ? [hard, fresh, todays, seen, learnedByDue(p)]
+    : [fresh, todays, recent, hard, seen, learnedByDue(p)];
+  const group = gameGroup(tiers, rng);
+  if (group.length < MEMORY_PAIRS) return null;
+  const chosen = group.slice(0, MEMORY_PAIRS);
+  return { type: 'memory', item: chosen[0], choices: [], group: chosen };
+}
+
+/**
+ * Le jeu final, après toutes les cartes. Avec un jeu de paires au milieu : relier dès 5 mots (ceux de la séance
+ * d'abord, puis d'autres appris, ceux des paires en dernier), sinon d'autres paires cachées, qui ne commencent pas
+ * par le même mot. Sans jeu au milieu : le jeu du jour habituel (gameCard).
+ */
+function finalGame(p: Progress, dayCount: number, slots: Slot[], mid: Card | null, rng: Rng): Card | null {
+  const items = programItemsOf(slots);
+  if (mid === null) return items.length === 0 ? null : gameCard(p, items, dayCount, rng);
+  const used = new Set((mid.group ?? []).map((i) => i.id));
+  const others = (list: Item[]): Item[] => list.filter((i) => !used.has(i.id));
+  const group = gameGroup([others(items), others(learnedByDue(p)), mid.group ?? []], rng);
+  if (group.length >= MATCH_PAIRS) return { type: 'match', item: group[0], choices: [], group: group.slice(0, MATCH_PAIRS) };
+  if (group.length < MEMORY_PAIRS) return null;
+  let chosen = group.slice(0, MEMORY_PAIRS);
+  const k = chosen.findIndex((i) => i.id !== mid.item.id);
+  chosen = [...chosen.slice(k), ...chosen.slice(0, k)];
+  return { type: 'memory', item: chosen[0], choices: [], group: chosen };
 }
 
 /**
@@ -487,13 +626,16 @@ function pickLines(lines: Line[], n: number, avoid: Set<string>, avoidGroups: Se
   return out;
 }
 
-/** Les phrases modèles qu'on peut proposer : celles des leçons dont tous les éléments étaient vus avant la séance. */
+/**
+ * Les phrases modèles qu'on peut proposer : celles des leçons dont tous les éléments, et tous ceux des leçons
+ * d'avant, étaient vus avant la séance (les mots d'une phrase modèle viennent de sa leçon et des précédentes).
+ */
 function eligiblePatterns(p: Progress): Pattern[] {
-  const known = new Set(
-    allLessons()
-      .filter((l) => l.items.every((item) => p.items[item.id] !== undefined))
-      .map((l) => l.id),
-  );
+  const known = new Set<string>();
+  for (const l of allLessons()) {
+    if (!l.items.every((item) => p.items[item.id] !== undefined)) break;
+    known.add(l.id);
+  }
   return PATTERNS.filter((pattern) => known.has(pattern.lessonId));
 }
 
@@ -574,103 +716,263 @@ function speakCards(p: Progress, items: Item[], rng: Rng): Card[] {
   return [...new Set(items)].slice(0, MAX_SPEAK).map((item) => card('speak', item, rng));
 }
 
-/** Les exercices d'une suite de cartes : tout sauf découvrir, la scène et les jeux. */
-const exercisesOf = (cards: Card[]): Card[] =>
-  cards.filter((c) => c.type !== 'discover' && c.type !== 'scene' && !GAMES.includes(c.type));
+/** Les jeux qui terminent une suite de cartes (le jeu final). */
+function trailingGames(cards: Card[]): number {
+  let n = 0;
+  while (n < cards.length && isGameType(cards[cards.length - 1 - n].type)) n++;
+  return n;
+}
 
-/**
- * Vrai si la part de la famille « choix » est trop grande : dans une séance d'au moins CHOICE_SHARE_FROM
- * exercices, plus de CHOICE_SHARE_MAX des exercices, et plus que les cartes que les règles obligent (`forced`).
- */
-function tooManyChoices(slots: Slot[], forced: (s: Slot) => boolean): boolean {
-  const ex = slots.filter((s) => s.role !== 'scene' && s.role !== 'discover');
-  if (ex.length < CHOICE_SHARE_FROM) return false;
-  const choice = ex.filter((s) => isChoice(s.card.type));
-  return choice.length > Math.max(CHOICE_SHARE_MAX * ex.length, choice.filter(forced).length);
+/** Les exercices d'une suite de cartes : tout sauf les cartes « suivre » (découvrir, scène) et le jeu final. */
+export function exerciseCards(cards: Card[]): Card[] {
+  const end = cards.length - trailingGames(cards);
+  return cards.filter((c, i) => i < end && GESTURE_OF[c.type] !== 'suivre');
+}
+
+/** La part de « choisir » parmi les exercices d'une suite de cartes ; 0 sans exercice. */
+export function choiceShare(cards: Card[]): number {
+  const ex = exerciseCards(cards);
+  return ex.length === 0 ? 0 : ex.filter((c) => isChoice(c.type)).length / ex.length;
+}
+
+/** Ce qu'il faut pour remettre de la variété dans une séance. */
+interface Balance {
+  p: Progress;
+  today: Day | null;
+  voice: boolean;
+  comp: Composer;
+  /** 1 s'il y a un jeu de paires au milieu (un exercice « jouer » de plus), sinon 0. */
+  jouer: number;
+  /** Les mots du jeu du milieu : leur premier exercice peut céder la place au jeu. */
+  midWords: Set<string>;
+  /** Les cartes comprendre, fabriquer, répondre écartées par la borne. */
+  spare: Slot[];
+  /** Vrai s'il reste de la place pour une carte de plus. */
+  room: (slots: Slot[]) => boolean;
 }
 
 /**
- * Remet de la variété dans les cartes prévues tant que la famille « choix » prend trop de place : retire d'abord
- * un second exercice « choix » ; remet une carte comprendre, fabriquer ou répondre écartée par la borne s'il y a de
- * la place ; change la carte « choix » d'un élément qui a une autre sorte possible.
+ * Remet de la variété de gestes dans les cartes prévues : tant que la part de « choisir » dépasse CHOICE_SHARE_MAX
+ * (CHOICE_SHARE_HARD quand la plupart des éléments résistent), ou qu'il n'y a aucune carte « assembler » alors qu'on
+ * pourrait en donner une :
+ * 1. retire un second exercice « choisir » ;
+ * 2. change une carte « choisir » (révision ou second exercice) en carte « assembler » permise (assembleFor) ;
+ * 3. s'il y a de la place : remet une carte fabriquer ou dire écartée par la borne, sinon ajoute à un élément de la
+ *    séance une carte « assembler » qu'il n'a pas ;
+ * 5. retire le premier exercice d'un mot découvert dans la séance qui est dans le jeu de paires du milieu et n'a pas
+ *    d'autre exercice (le jeu le fait travailler), ou d'une phrase découverte qui sera remise dans l'ordre ;
+ * 6. retire une révision qui ne peut être que « choisir » (elle reste due pour la séance suivante), jamais sous
+ *    MIN_REVIEWS révisions ;
+ * 7. retire une carte comprendre ou répondre en double, puis une seule.
+ * Une nouveauté n'est jamais retirée (sa découverte reste). Puis, s'il reste de la place, les cartes comprendre et
+ * répondre écartées par la borne reviennent tant que la part de « choisir » le permet.
  */
-function rebalance(
-  slots: Slot[],
-  spare: Slot[],
-  room: (slots: Slot[]) => boolean,
-  p: Progress,
-  comp: Composer,
-  forced: (s: Slot) => boolean,
-  voice: boolean,
-): Slot[] {
+function rebalance(slots: Slot[], b: Balance): Slot[] {
   let out = slots;
-  for (let guard = 0; guard < 60 && tooManyChoices(out, forced); guard++) {
-    const second = [...out].reverse().find((s) => s.role === 'second' && isChoice(s.card.type) && !forced(s));
-    const refill = (): void => {
-      const back = spare.shift()!;
-      comp.add(back.card);
-      out = [...out, back];
-    };
-    if (second) {
-      comp.remove(second.card);
-      out = out.filter((s) => s !== second);
-      if (spare.length > 0 && room(out)) refill();
+  const tooMany = (): boolean => {
+    const ex = out.filter((s) => GESTURE_OF[s.card.type] !== 'suivre');
+    const total = ex.length + b.jouer;
+    const limit = dominated(b.p, out) ? CHOICE_SHARE_HARD : CHOICE_SHARE_MAX;
+    return ex.filter((s) => isChoice(s.card.type)).length > limit * total + 1e-9;
+  };
+  const noAssemble = (): boolean => !out.some((s) => GESTURE_OF[s.card.type] === 'assembler');
+  const remove = (victim: Slot): void => {
+    b.comp.remove(victim.card);
+    out = out.filter((s) => s !== victim);
+  };
+  // La sorte la plus présente d'abord ; à égalité, la plus tardive.
+  const mostUsed = (list: Slot[]): Slot | undefined =>
+    [...list].reverse().sort((x, y) => b.comp.uses(y.card.type) - b.comp.uses(x.card.type))[0];
+  const convert = (): boolean => {
+    const movable = out.filter((s) => (s.role === 'review' || s.role === 'second') && isChoice(s.card.type));
+    const order = [...movable].reverse().sort((x, y) => b.comp.uses(y.card.type) - b.comp.uses(x.card.type));
+    for (const target of order) {
+      const item = target.card.item;
+      const pool = assembleFor(item, b.p.items[item.id], b.voice, b.today);
+      b.comp.remove(target.card);
+      const changed = b.comp.exercise(item, pool);
+      if (changed === null) {
+        b.comp.add(target.card);
+        continue;
+      }
+      out = out.map((s) => (s === target ? { ...s, card: changed } : s));
+      return true;
+    }
+    return false;
+  };
+  const addExtra = (): boolean => {
+    const owners = programItemsOf(out.filter((s) => s.role === 'review' || s.role === 'first' || s.role === 'second'));
+    for (const item of owners) {
+      const pool = assembleFor(item, b.p.items[item.id], b.voice, b.today).filter((t) => !b.comp.has(item.id, t));
+      const c = pool.length > 0 ? b.comp.exercise(item, pool) : null;
+      if (c === null) continue;
+      out = [...out, { card: c, role: 'extra' }];
+      return true;
+    }
+    return false;
+  };
+
+  for (let guard = 0; guard < 120; guard++) {
+    const need = tooMany();
+    if (!need && !noAssemble()) break;
+    if (need) {
+      const second = mostUsed(out.filter((s) => s.role === 'second' && isChoice(s.card.type)));
+      if (second) {
+        remove(second);
+        continue;
+      }
+    }
+    if (convert()) continue;
+    if (b.room(out)) {
+      const back = b.spare.find((s) => !isChoice(s.card.type));
+      if (back) {
+        b.spare.splice(b.spare.indexOf(back), 1);
+        b.comp.add(back.card);
+        out = [...out, back];
+        continue;
+      }
+      if (addExtra()) continue;
+    }
+    if (!need) break;
+    const alone = (s: Slot): boolean =>
+      !out.some((o) => o !== s && o.card.item.id === s.card.item.id && GESTURE_OF[o.card.type] !== 'suivre' && o.role !== 'speak');
+    // Une phrase découverte qui sera remise dans l'ordre plus loin peut aussi laisser son premier exercice.
+    const ordered = (s: Slot): boolean =>
+      s.card.item.kind === 'phrase' && out.some((o) => o.card.item.id === s.card.item.id && o.card.type === 'order');
+    const first = [...out].reverse().find((s) => s.role === 'first' && ((b.midWords.has(s.card.item.id) && alone(s)) || ordered(s)));
+    if (first) {
+      remove(first);
       continue;
     }
-    if (spare.length > 0 && room(out)) {
-      refill();
+    // Une révision qui ne peut être que « choisir » attend la séance suivante (elle reste due), jamais sous 4.
+    const reviews = out.filter((s) => s.role === 'review');
+    const waiting =
+      reviews.length > MIN_REVIEWS
+        ? [...reviews].reverse().find((s) => isChoice(s.card.type) && assembleFor(s.card.item, b.p.items[s.card.item.id], b.voice, b.today).length === 0)
+        : undefined;
+    if (waiting) {
+      remove(waiting);
       continue;
     }
-    // La carte changée : celle de la sorte « choix » la plus présente, traduire en dernier (le plus exigeant).
-    const movable = out.filter((s) => (s.role === 'review' || s.role === 'second') && isChoice(s.card.type) && !forced(s));
-    const weight = (s: Slot): number => comp.uses(s.card.type) - (s.card.type === 'translate' ? 0.5 : 0);
-    const target = movable.sort((a, b) => weight(b) - weight(a))[0];
-    if (!target) break;
-    const state = p.items[target.card.item.id];
-    const pool = allowedFor(target.card.item, state, voice).filter((t) => !isChoice(t));
-    comp.remove(target.card);
-    const changed = comp.exercise(target.card.item, pool);
-    if (changed === null) {
-      comp.add(target.card);
-      break;
+    const doubled = mostUsed(
+      out.filter((s) => s.role === 'practice' && isChoice(s.card.type) && out.filter((o) => o.card.type === s.card.type).length > 1),
+    );
+    if (doubled) {
+      remove(doubled);
+      continue;
     }
-    out = out.map((s) => (s === target ? { ...s, card: changed } : s));
+    const practice = mostUsed(out.filter((s) => s.role === 'practice' && isChoice(s.card.type)));
+    if (practice) {
+      remove(practice);
+      continue;
+    }
+    break;
+  }
+  // De la place reste : les cartes comprendre et répondre écartées par la borne reviennent, tant que la part de
+  // « choisir » le permet.
+  for (const back of [...b.spare]) {
+    if (back.role !== 'practice' || !b.room(out)) continue;
+    out = [...out, back];
+    if (tooMany()) {
+      out = out.slice(0, -1);
+      continue;
+    }
+    b.spare.splice(b.spare.indexOf(back), 1);
+    b.comp.add(back.card);
   }
   return out;
 }
 
-/** Les cartes à retirer d'abord quand aucun arrangement ne tient : des cartes « choix » qu'on peut perdre. */
+/** Les cartes à retirer d'abord quand aucun arrangement ne tient : des cartes « choisir » qu'on peut perdre. */
 function dropOrderFor(slots: Slot[], keepReviews: number): (cards: Card[]) => Card[] {
   const roleOf = new Map(slots.map((s) => [s.card, s.role]));
   return (cards) => {
     const choice = cards.filter((c) => isChoice(c.type)).reverse();
     const reviews = cards.filter((c) => roleOf.get(c) === 'review').length;
     return [
-      ...choice.filter((c) => roleOf.get(c) === 'second'),
+      ...choice.filter((c) => roleOf.get(c) === 'second' || roleOf.get(c) === 'extra'),
       ...(reviews > keepReviews ? choice.filter((c) => roleOf.get(c) === 'review') : []),
     ];
   };
 }
 
-/** L'ordre de départ : les cartes d'avant la leçon, la leçon, puis le reste mêlé, les cartes dire réparties. */
-function initialOrder(pre: Card[], lesson: Card[], mixed: Card[], speak: Card[]): Card[] {
+/**
+ * L'ordre de départ : les cartes d'avant la leçon, la leçon, puis le reste mêlé, les cartes dire réparties, le jeu
+ * de paires au milieu (après la leçon).
+ */
+function initialOrder(pre: Card[], lesson: Card[], mixed: Card[], speak: Card[], mid: Card | null): Card[] {
   const rest = [...mixed];
   // Une carte dire au milieu du reste, l'autre plus loin : jamais les deux collées à la fin.
   speak.forEach((s, k) => {
     const at = Math.min(rest.length, Math.floor((rest.length * (k + 2)) / (speak.length + 2)) + k);
     rest.splice(at, 0, s);
   });
-  return [...pre, ...lesson, ...rest];
+  const all = [...pre, ...lesson, ...rest];
+  if (mid !== null) all.splice(Math.max(pre.length + lesson.length, Math.floor(all.length / 2)), 0, mid);
+  return all;
 }
-
 
 /** Le premier exercice d'une nouveauté : guidé, écouter seulement avec la voix anglaise. */
 const firstNew = (voice: boolean): CardType[] => FIRST_NEW.filter((t) => voice || !NEEDS_VOICE.includes(t));
 
-/** Le second exercice d'une nouveauté le jour de sa découverte : ni traduire ni épeler ; pour une phrase, l'écrire. */
+/**
+ * Le second exercice d'une nouveauté le jour de sa découverte : jamais traduire ; épeler un mot court (avec la voix
+ * anglaise), sinon un autre guidé ; pour une phrase, mot manquant ou remettre dans l'ordre.
+ */
 function secondNew(item: Item, voice: boolean): CardType[] {
   if (item.kind === 'phrase') return [...(canGap(item) ? ['gap' as const] : []), 'order'];
-  return firstNew(voice);
+  return sameDay(item, voice);
+}
+
+/** Les cartes d'une séance composée et ce qu'il faut pour la finir : variété, jeux, ordre. */
+interface Composed {
+  p: Progress;
+  today: Day | null;
+  voice: boolean;
+  rng: Rng;
+  comp: Composer;
+  dayCount: number;
+  slots: Slot[];
+  spare: Slot[];
+  room: (slots: Slot[]) => boolean;
+  fresh: Item[];
+  /** La scène, les découvertes et les premiers exercices, dans l'ordre voulu. */
+  lessonOrder: Card[];
+  /** Le nombre de révisions avant la leçon. */
+  warmFirst: number;
+  startBy: number | null;
+  keepReviews: number;
+}
+
+/**
+ * Finit une séance : le jeu de paires du milieu, la variété des gestes (rebalance), le jeu final, puis l'ordre
+ * (arrange). Rend les cartes et les cartes prévues par rôle.
+ */
+function finish(c: Composed): { cards: Card[]; balanced: Slot[]; arranged: Card[]; game: Card | null } {
+  const mid = midGame(c.p, c.today, c.slots, c.fresh, c.rng);
+  const balanced = rebalance(c.slots, {
+    p: c.p,
+    today: c.today,
+    voice: c.voice,
+    comp: c.comp,
+    jouer: mid === null ? 0 : 1,
+    midWords: new Set((mid?.group ?? []).map((i) => i.id)),
+    spare: c.spare,
+    room: c.room,
+  });
+  const game = finalGame(c.p, c.dayCount, balanced, mid, c.rng);
+  const kept = new Set(balanced.map((s) => s.card));
+  const role = (r: Role): Card[] => balanced.filter((s) => s.role === r).map((s) => s.card);
+  const reviewCards = role('review');
+  const order = initialOrder(
+    reviewCards.slice(0, c.warmFirst),
+    c.lessonOrder.filter((x) => kept.has(x)),
+    shuffle([...reviewCards.slice(c.warmFirst), ...role('second'), ...role('extra'), ...role('practice')], c.rng),
+    role('speak'),
+    mid,
+  );
+  const arranged = arrangeOrDrop(order, { startBy: c.startBy, mid }, dropOrderFor(balanced, c.keepReviews));
+  return { cards: game ? [...arranged, game] : arranged, balanced, arranged, game };
 }
 
 /** Une séance du jour composée, avec ce qu'il faut pour l'annoncer. */
@@ -684,19 +986,22 @@ interface Daily {
 
 /**
  * La séance du jour.
- * Rattrapage : selon les mots dus avant la séance (CATCH_UP), 6 à 12 révisions et 4 à 0 nouveautés (au plus 2 dès
- * DIFFICULT_SLOWDOWN mots qui résistent ; aucune nouveauté, ni scène, au-delà de 45 mots dus).
+ * Rattrapage : selon les mots dus avant la séance (CATCH_UP), 6 à 14 révisions et 4 à 1 nouveautés (au plus 2 dès
+ * DIFFICULT_SLOWDOWN mots qui résistent ; au-delà de 45 mots dus, une nouveauté un jour sur trois).
  * Contenu : les révisions (ceux qui résistent d'abord, puis les plus anciennes) ; la leçon en cours (sa scène si
  * elle n'est pas écoutée, les nouveautés groupées puis un premier exercice guidé chacune, un second exercice pour
  * les nouveautés et pour les éléments de la leçon déjà vus et pas encore dus) ; jusqu'à 2 cartes comprendre,
- * 2 fabriquer, 2 répondre ; au plus 2 cartes dire ; le jeu.
- * Borne : au plus DAILY_CAP cartes hors jeu ; on retire d'abord les seconds exercices, puis comprendre, fabriquer et
+ * 2 fabriquer, 2 répondre ; au plus 2 cartes dire ; un jeu de paires au milieu ; le jeu final.
+ * Un élément vu pour la première fois aujourd'hui (dans cette séance ou une plus tôt) n'a jamais traduire, et
+ * épeler seulement pour un mot court, en second exercice.
+ * Borne : au plus DAILY_CAP cartes hors jeux ; on retire d'abord les seconds exercices, puis comprendre, fabriquer et
  * répondre jusqu'à une de chaque, puis une carte dire, puis des nouveautés (jamais sous 2), puis l'autre carte
  * dire, puis des révisions (jamais sous 4).
- * Variété : la famille « choix » au plus CHOICE_SHARE_MAX des exercices quand d'autres sortes sont possibles.
- * Ordre : au plus WARMUP_FIRST révisions, puis la leçon ; le reste mêlé, les cartes dire réparties ; jamais deux
- * cartes de même sorte à la suite (hors découvertes groupées), jamais plus de 2 cartes « choix » à la suite ; le jeu
- * en dernier.
+ * Variété (rebalance) : au plus 55 % de « choisir » parmi les exercices (65 % quand la plupart des éléments
+ * résistent), et une carte « assembler » quand c'est possible.
+ * Ordre : au plus WARMUP_FIRST révisions, puis la leçon ; le reste mêlé, les cartes dire réparties, le jeu de paires
+ * au milieu ; jamais deux cartes de même sorte à la suite (hors découvertes groupées), jamais plus de 3 « choisir » à
+ * la suite ; le jeu final en dernier.
  * Programme fini et rien à revoir : révision libre non notée de 6 éléments appris tirés au hasard.
  * `voice` faux : la même chose sans écouter, épeler ni comprendre à l'oreille.
  */
@@ -726,12 +1031,13 @@ function composeDaily(p: Progress, today: Day, rng: Rng, voice: boolean): Daily 
     (role: Role) =>
     (c: Card | null): Slot[] =>
       c === null ? [] : [{ card: c, role }];
-  // Les éléments qui n'ont que des « choix » choisissent les premiers (traduire leur revient d'abord) ; les autres
+  const allowed = (item: Item): CardType[] => allowedFor(item, p.items[item.id], voice, today);
+  // Les éléments qui n'ont que des « choisir » choisissent les premiers (traduire leur revient d'abord) ; les autres
   // prennent ensuite une sorte écrite. Les cartes gardent l'ordre des révisions.
-  const onlyChoice = (item: Item): boolean => choiceOnly(item, p.items[item.id], voice);
+  const onlyChoice = (item: Item): boolean => allowed(item).every(isChoice);
   const picked = new Map<string, Card | null>();
   for (const item of [...reviewItems.filter(onlyChoice), ...reviewItems.filter((i) => !onlyChoice(i))]) {
-    picked.set(item.id, comp.exercise(item, allowedFor(item, p.items[item.id], voice)));
+    picked.set(item.id, comp.exercise(item, allowed(item)));
   }
   let reviews = reviewItems.flatMap((item) => slot('review')(picked.get(item.id) ?? null));
 
@@ -746,8 +1052,9 @@ function composeDaily(p: Progress, today: Day, rng: Rng, voice: boolean): Daily 
     (item) => p.items[item.id] !== undefined && !reviewIds.has(item.id) && !isDue(p.items[item.id], today),
   );
   let second = [
-    ...fresh.flatMap((item) => slot('second')(comp.exercise(item, secondNew(item, voice)))),
-    ...seenInLesson.flatMap((item) => slot('second')(comp.exercise(item, allowedFor(item, p.items[item.id], voice), true))),
+    // Un mot court prend épeler ; une phrase, mot manquant ou remettre dans l'ordre, le moins présent des deux.
+    ...fresh.flatMap((item) => slot('second')(comp.exercise(item, secondNew(item, voice), item.kind === 'word'))),
+    ...seenInLesson.flatMap((item) => slot('second')(comp.exercise(item, allowed(item), true))),
   ];
   const practice = practiceCards(p, dayCount, rng, voice);
   let hbr: Slot[] = [...practice.hear, ...practice.build, ...practice.reply].map((c) => ({ card: comp.add(c), role: 'practice' }));
@@ -765,16 +1072,30 @@ function composeDaily(p: Progress, today: Day, rng: Rng, voice: boolean): Daily 
     const victim = [...second].reverse().find((s) => isChoice(s.card.type)) ?? second[second.length - 1];
     second = drop(second, victim);
   }
-  while (over()) {
-    const byType = new Map<CardType, Slot[]>();
-    for (const s of hbr) byType.set(s.card.type, [...(byType.get(s.card.type) ?? []), s]);
-    const biggest = [...byType.values()].sort((a, b) => b.length - a.length)[0];
-    if (biggest === undefined || biggest.length <= 1) break;
-    const victim = biggest[biggest.length - 1];
-    hbr = drop(hbr, victim);
-    spare.push(victim);
+  // Comprendre, fabriquer, répondre en double : les « choisir » (comprendre, répondre) d'abord, fabriquer ensuite.
+  const trimDoubles = (choicesFirst: boolean): void => {
+    while (over()) {
+      const victim = [...hbr]
+        .reverse()
+        .find((s) => hbr.filter((o) => o.card.type === s.card.type).length > 1 && (!choicesFirst || isChoice(s.card.type)));
+      if (victim === undefined) return;
+      hbr = drop(hbr, victim);
+      spare.push(victim);
+    }
+  };
+  trimDoubles(true);
+  if (over() && speak.length > 1) {
+    spare.push(...speak.slice(1));
+    speak = speak.slice(0, 1);
   }
-  if (over() && speak.length > 1) speak = speak.slice(0, 1);
+  // Une révision qui ne peut être que « choisir » attend la séance suivante plutôt qu'une seconde carte fabriquer.
+  while (over() && reviews.length > MIN_REVIEWS) {
+    const victim = [...reviews].reverse().find((s) => allowed(s.card.item).every(isChoice));
+    if (victim === undefined) break;
+    reviews = drop(reviews, victim);
+  }
+  trimDoubles(false);
+  // Une carte dire reste tant qu'on peut retirer autre chose : c'est le seul geste « dire » de la séance.
   while (over() && fresh.length > 2) {
     const gone = fresh[fresh.length - 1];
     fresh = fresh.slice(0, -1);
@@ -785,46 +1106,50 @@ function composeDaily(p: Progress, today: Day, rng: Rng, voice: boolean): Daily 
     second = second.filter(keep);
     speak = speak.filter(keep);
   }
-  if (over()) speak = [];
-  while (over() && reviews.length > 4) reviews = drop(reviews, reviews[reviews.length - 1]);
+  while (over() && reviews.length > MIN_REVIEWS) reviews = drop(reviews, reviews[reviews.length - 1]);
+  if (over()) {
+    spare.push(...speak);
+    speak = [];
+  }
   while (over() && hbr.length > 0) hbr = drop(hbr, hbr[hbr.length - 1]);
   // De la place rendue par une nouveauté retirée : une carte comprendre, fabriquer ou répondre revient.
-  while (spare.length > 0 && all().length < DAILY_CAP) {
-    const back = spare.shift()!;
+  while (spare.some((x) => x.role === 'practice') && all().length < DAILY_CAP) {
+    const back = spare.find((x) => x.role === 'practice')!;
+    spare.splice(spare.indexOf(back), 1);
     comp.add(back.card);
     hbr = [...hbr, back];
   }
 
-  const forced = (s: Slot): boolean => {
-    if (s.role === 'first') return true;
-    const state = p.items[s.card.item.id];
-    return (s.role === 'review' || s.role === 'second') && state !== undefined && choiceOnly(s.card.item, state, voice);
-  };
-  const balanced = rebalance(all(), spare, (slots) => slots.length < DAILY_CAP, p, comp, forced, voice);
-  const role = (r: Role): Card[] => balanced.filter((s) => s.role === r).map((s) => s.card);
-
-  const reviewCards = role('review');
-  const order = initialOrder(
-    reviewCards.slice(0, WARMUP_FIRST),
-    [...role('scene'), ...role('discover'), ...role('first')],
-    shuffle([...reviewCards.slice(WARMUP_FIRST), ...role('second'), ...role('practice')], rng),
-    role('speak'),
-  );
-  const hasLesson = role('discover').length > 0;
-  const arranged = arrangeOrDrop(order, { startBy: hasLesson ? WARMUP_FIRST : null }, dropOrderFor(balanced, 4));
-  const game = gameFor(p, dayCount, arranged, rng);
-  const freshCount = arranged.filter((c) => c.type === 'discover').length;
+  const hasLesson = discover.length > 0;
+  const done = finish({
+    p,
+    today,
+    voice,
+    rng,
+    comp,
+    dayCount,
+    slots: all(),
+    spare,
+    room: (slots) => slots.length < DAILY_CAP,
+    fresh,
+    lessonOrder: [...sceneSlots, ...discover, ...first].map((s) => s.card),
+    warmFirst: WARMUP_FIRST,
+    startBy: hasLesson ? WARMUP_FIRST : null,
+    keepReviews: 4,
+  });
+  const reviewCards = new Set(done.balanced.filter((s) => s.role === 'review').map((s) => s.card));
+  const freshCount = done.arranged.filter((c) => c.type === 'discover').length;
   return {
     plan: {
       kind,
       scored: kind === 'daily',
       lessonId: freshCount > 0 && lesson ? lesson.id : null,
-      cards: game ? [...arranged, game] : arranged,
+      cards: done.cards,
     },
-    reviews: arranged.filter((c) => reviewCards.includes(c)).length,
+    reviews: done.arranged.filter((c) => reviewCards.has(c)).length,
     fresh: freshCount,
-    scene: arranged.some((c) => c.type === 'scene'),
-    game: game !== null,
+    scene: done.arranged.some((c) => c.type === 'scene'),
+    game: done.game !== null,
   };
 }
 
@@ -862,9 +1187,12 @@ function fixedRng(): Rng {
   };
 }
 
-/** L'annonce de la séance du jour : les mêmes nombres que la séance que planDaily compose. */
-export function previewDaily(p: Progress, today: Day): DailyPreview {
-  const d = composeDaily(p, today, fixedRng(), true);
+/**
+ * L'annonce de la séance du jour : les mêmes nombres que la séance que planDaily compose ; `voice` faux, ceux de sa
+ * version sans voix anglaise (celle que withoutListen rend).
+ */
+export function previewDaily(p: Progress, today: Day, voice = true): DailyPreview {
+  const d = composeDaily(p, today, fixedRng(), voice);
   const lessons = allLessons();
   const lesson = currentLesson(p);
   return {
@@ -885,7 +1213,7 @@ export function previewDaily(p: Progress, today: Day): DailyPreview {
  * Sans voix anglaise : la version `voiceless` que le planificateur a composée avec les mêmes règles. Pour un plan
  * qui n'en a pas (fait à la main) : écouter devient reconnaître, épeler traduire, comprendre fabriquer la même
  * phrase, retirée si son élément a déjà une carte de cette sorte ; puis la séance est rangée avec les mêmes règles
- * (jamais deux de même sorte, jamais plus de 2 « choix » à la suite), en retirant au besoin des cartes « choix »
+ * (jamais deux de même sorte, jamais plus de 3 « choisir » à la suite), en retirant au besoin des cartes « choisir »
  * venues d'un remplacement. La scène et répondre restent : leur texte est affiché.
  */
 export function withoutListen(plan: SessionPlan, rng: Rng): SessionPlan {
@@ -908,11 +1236,13 @@ export function withoutListen(plan: SessionPlan, rng: Rng): SessionPlan {
     replaced.add(w);
   }
   if (replaced.size === 0 && cards.length === plan.cards.length) return rest;
-  const games = cards.filter((c) => GAMES.includes(c.type));
-  const others = cards.filter((c) => !GAMES.includes(c.type));
+  // Le jeu final reste en dernier ; un jeu au milieu est rangé avec les autres cartes.
+  const games = cards.slice(cards.length - trailingGames(cards));
+  const others = cards.slice(0, cards.length - games.length);
+  const mid = others.find((c) => isGameType(c.type)) ?? null;
   const start = lessonStart(plan.cards);
   const drops = (list: Card[]): Card[] => list.filter((c) => replaced.has(c) && isChoice(c.type)).reverse();
-  return { ...rest, cards: [...arrangeOrDrop(others, { startBy: start ? plan.cards.indexOf(start) : null }, drops), ...games] };
+  return { ...rest, cards: [...arrangeOrDrop(others, { startBy: start ? plan.cards.indexOf(start) : null, mid }, drops), ...games] };
 }
 
 /** La version écrite d'une carte d'écoute ; null si elle ne peut pas être fabriquée. */
@@ -928,9 +1258,10 @@ function writtenVersion(c: Card, rng: Rng): Card | null {
 /**
  * Une leçon entière d'un coup : sa scène si elle a encore un élément pas vu et que la scène n'est pas écoutée ; ses
  * éléments par groupes de NEW_MAX, chaque groupe de découvertes suivi d'un premier exercice guidé pour chacun ; puis
- * un second exercice pour chacun, comprendre, fabriquer, répondre (jusqu'à 2 de chaque), les cartes dire et le jeu,
- * avec les mêmes règles de variété que la séance du jour, sans borne. Une leçon déjà faite se refait sans la scène,
- * non notée. `today` donne le rang du jour (jeu et phrases à tour de rôle) ; sans lui, le jour après le dernier venu.
+ * un second exercice pour chacun, comprendre, fabriquer, répondre (jusqu'à 2 de chaque), les cartes dire, un jeu de
+ * paires au milieu et le jeu final, avec les mêmes règles de variété que la séance du jour, sans borne. Une leçon déjà
+ * faite se refait sans la scène, non notée. `today` donne le rang du jour (phrases à tour de rôle) et les éléments vus
+ * pour la première fois aujourd'hui ; sans lui, le jour après le dernier venu.
  */
 export function planLesson(p: Progress, lessonId: string, rng: Rng, today: Day | null = null): SessionPlan {
   const lesson = allLessons().find((l) => l.id === lessonId);
@@ -957,7 +1288,7 @@ function composeLesson(p: Progress, lesson: Lesson, rng: Rng, today: Day | null,
     const firsts = group.flatMap((item) => {
       const s = state(item);
       if (s === undefined) return comp.exercise(item, firstNew(voice)) ?? [];
-      const allowed = allowedFor(item, s, voice);
+      const allowed = allowedFor(item, s, voice, today);
       const guidedOnes = allowed.filter((t) => FIRST_NEW.includes(t));
       return comp.exercise(item, guidedOnes.length > 0 ? guidedOnes : allowed) ?? [];
     });
@@ -966,30 +1297,29 @@ function composeLesson(p: Progress, lesson: Lesson, rng: Rng, today: Day | null,
   }
   const second = lesson.items.flatMap((item): Slot[] => {
     const s = state(item);
-    const c = comp.exercise(item, s ? allowedFor(item, s, voice) : secondNew(item, voice), s !== undefined);
+    const c = comp.exercise(item, s ? allowedFor(item, s, voice, today) : secondNew(item, voice), true);
     return c === null ? [] : [{ card: c, role: 'second' }];
   });
   const dayCount = dayRank(p, today);
   const practice = practiceCards(p, dayCount, rng, voice);
   const hbr = [...practice.hear, ...practice.build, ...practice.reply].map((c): Slot => ({ card: comp.add(c), role: 'practice' }));
   const speak = speakCards(p, lesson.items, rng).map((c): Slot => ({ card: c, role: 'speak' }));
-  const forced = (sl: Slot): boolean => {
-    const s = state(sl.card.item);
-    if (sl.role === 'first' && s === undefined) return true;
-    return s !== undefined && choiceOnly(sl.card.item, s, voice);
-  };
-  const balanced = rebalance([...slots, ...second, ...hbr, ...speak], [], () => false, p, comp, forced, voice);
-  const kept = new Set(balanced.map((s) => s.card));
-  const roleCards = (r: Role): Card[] => balanced.filter((s) => s.role === r).map((s) => s.card);
-  const order = initialOrder(
-    [],
-    lessonPart.filter((c) => kept.has(c)),
-    shuffle([...roleCards('second'), ...roleCards('practice')], rng),
-    roleCards('speak'),
-  );
-  const arranged = arrangeOrDrop(order, { startBy: 0 }, dropOrderFor(balanced, Infinity));
-  const game = gameFor(p, dayCount, arranged, rng);
-  return game ? [...arranged, game] : arranged;
+  return finish({
+    p,
+    today,
+    voice,
+    rng,
+    comp,
+    dayCount,
+    slots: [...slots, ...second, ...hbr, ...speak],
+    spare: [],
+    room: () => true,
+    fresh: lesson.items.filter((item) => state(item) === undefined),
+    lessonOrder: lessonPart,
+    warmFirst: 0,
+    startBy: 0,
+    keepReviews: Infinity,
+  }).cards;
 }
 
 /**
@@ -1023,7 +1353,7 @@ function composeDifficult(p: Progress, items: Item[], rng: Rng, voice: boolean):
     return comp.exercise(item, notLast(item, candidates(item, voice).filter((t) => !g.includes(t) && !GUIDED_ALL.includes(t))), true) ?? [];
   });
   const drops = (cards: Card[]): Card[] => cards.filter((c) => other.includes(c) && isChoice(c.type)).reverse();
-  return arrangeOrDrop([...guidedCards, ...other], { startBy: null }, drops);
+  return arrangeOrDrop([...guidedCards, ...other], { startBy: null, mid: null }, drops);
 }
 
 /** Toutes les sortes guidées : jamais le second exercice d'un mot qui résiste. */

@@ -774,7 +774,11 @@ describe('séances entières', () => {
     });
     expect(onDone()).toBe(true);
     expect(missed.size).toBeGreaterThanOrEqual(3);
-    for (const t of ['hear', 'build', 'reply']) expect(seen.filter((s) => s === t).length).toBeGreaterThanOrEqual(2);
+    // Fabriquer ratée revient toujours ; comprendre et répondre (« choisir ») reviennent tant que la part de
+    // « choisir » de la séance jouée reste sous 55 % (ou sous celle du plan).
+    expect(seen.filter((s) => s === 'build').length).toBeGreaterThanOrEqual(2);
+    const planned = daily.cards.filter((c) => ['hear', 'build', 'reply'].includes(c.type)).length;
+    expect(seen.filter((s) => ['hear', 'build', 'reply'].includes(s)).length).toBeGreaterThan(planned);
     const saved = await loadProgress(store);
     expect(saved.skills.ecoute).toContain('0');
     expect(saved.skills.ecriture).toContain('0');

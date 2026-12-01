@@ -10,7 +10,7 @@ import {
   startRunner,
   type RunnerState,
 } from '../../src/core/runner';
-import type { Card, CardType, SessionKind, SessionPlan } from '../../src/core/session';
+import { CHOICE_RUN_MAX, CHOICE_SHARE_MAX, GESTURE_OF, type Card, type CardType, type SessionKind, type SessionPlan } from '../../src/core/session';
 import type { Item } from '../../src/content/types';
 
 const item = (n: number): Item => ({ id: `i${n}`, en: `word${n}`, fr: `mot${n}`, say: `word${n}`, kind: 'word' });
@@ -29,6 +29,20 @@ function play(s: RunnerState, outcomes: (c: Card) => boolean): RunnerState {
     s = next(answer(s, outcomes(c)));
   }
   return s;
+}
+
+/** Une suite de sortes variée (gestes mêlés) : une carte ratée y trouve toujours une place. */
+const MIXED: CardType[] = ['recognize', 'order', 'truefalse', 'spell', 'listen', 'build', 'speak', 'gap'];
+
+/** Les règles d'une séance jouée : jamais deux cartes de même sorte à la suite, au plus 3 « choisir » à la suite. */
+function checkPlayed(queue: Card[]): void {
+  const seq = queue.map((c) => c.type).join(' ');
+  let run = 0;
+  queue.forEach((c, i) => {
+    run = GESTURE_OF[c.type] === 'choisir' ? run + 1 : 0;
+    expect(run, seq).toBeLessThanOrEqual(CHOICE_RUN_MAX);
+    if (i > 0) expect(c.type, seq).not.toBe(queue[i - 1].type);
+  });
 }
 
 describe('déroulé', () => {
@@ -72,25 +86,28 @@ describe('déroulé', () => {
   });
 
   it('remet une carte ratée une seule fois, résultat du premier essai', () => {
-    let s = startRunner(plan([card(1, 'recognize'), card(2, 'recognize')]));
+    let s = startRunner(plan([card(1, 'recognize'), card(2, 'order'), card(3, 'speak')]));
     s = next(answer(s, false));
-    expect(s.queue).toHaveLength(3);
+    expect(s.queue).toHaveLength(4);
+    s = next(answer(s, true));
     s = next(answer(s, true));
     expect(currentCard(s)?.item.id).toBe('i1');
     s = next(answer(s, false));
-    expect(s.queue).toHaveLength(3);
+    expect(s.queue).toHaveLength(4);
     expect(s.done).toBe(true);
     expect(s.results).toEqual([
       { itemId: 'i1', type: 'recognize', correct: false },
-      { itemId: 'i2', type: 'recognize', correct: true },
+      { itemId: 'i2', type: 'order', correct: true },
+      { itemId: 'i3', type: 'speak', correct: true },
     ]);
   });
 
   it('une carte remise puis réussie garde le premier résultat faux', () => {
     let essais = 0;
-    const s = play(startRunner(plan([card(1, 'translate')])), () => ++essais > 1);
+    const s = play(startRunner(plan([card(1, 'translate'), card(2, 'speak'), card(3, 'order')])), (c) => c.type !== 'translate' || ++essais > 1);
     expect(essais).toBe(2);
-    expect(s.results).toEqual([{ itemId: 'i1', type: 'translate', correct: false }]);
+    expect(s.results[0]).toEqual({ itemId: 'i1', type: 'translate', correct: false });
+    expect(s.results.filter((r) => r.itemId === 'i1')).toHaveLength(1);
   });
 
   it('ne remet jamais discover ni speak', () => {
@@ -101,28 +118,29 @@ describe('déroulé', () => {
 
   it('remet listen et order', () => {
     for (const t of ['listen', 'order'] as const) {
-      const s = answer(startRunner(plan([card(1, t)])), false);
-      expect(s.queue).toHaveLength(2);
+      const s = answer(startRunner(plan([card(1, t), card(2, 'speak'), card(3, 'build'), card(4, 'spell')])), false);
+      expect(s.queue).toHaveLength(5);
     }
   });
 
   it('remet une fois vrai ou faux, mot manquant et épeler, comme reconnaître', () => {
     for (const t of ['truefalse', 'gap', 'spell'] as const) {
-      let s = startRunner(plan([card(1, t), card(2, 'recognize')]));
+      let s = startRunner(plan([card(1, t), card(2, 'speak'), card(3, 'build')]));
       s = next(answer(s, false));
-      expect(s.queue.map((c) => c.type)).toEqual([t, 'recognize', t]);
-      s = play(s, (c) => c.type === 'recognize');
-      expect(s.shown).toBe(3);
+      expect(s.queue.map((c) => c.type)).toEqual([t, 'speak', 'build', t]);
+      s = play(s, (c) => c.type !== t);
+      expect(s.shown).toBe(4);
       expect(s.results).toEqual([
         { itemId: 'i1', type: t, correct: false },
-        { itemId: 'i2', type: 'recognize', correct: true },
+        { itemId: 'i2', type: 'speak', correct: true },
+        { itemId: 'i3', type: 'build', correct: true },
       ]);
     }
   });
 
   it('les nouvelles cartes notées respectent aussi le plafond de 26', () => {
-    const types = ['truefalse', 'gap', 'spell'] as const;
-    const cards = Array.from({ length: 20 }, (_, n) => card(n, types[n % 3]));
+    const types = ['truefalse', 'spell', 'gap', 'order', 'speak'] as const;
+    const cards = Array.from({ length: 20 }, (_, n) => card(n, types[n % 5]));
     expect(play(startRunner(plan(cards, 'daily')), () => false).shown).toBe(HARD_CAP);
   });
 
@@ -136,23 +154,24 @@ describe('déroulé', () => {
   });
 
   it('plafonne à 26 cartes en séance du jour avec 20 cartes toutes ratées', () => {
-    const cards = Array.from({ length: 20 }, (_, n) => card(n, 'recognize'));
+    const cards = Array.from({ length: 20 }, (_, n) => card(n, MIXED[n % MIXED.length]));
     const s = play(startRunner(plan(cards, 'daily')), () => false);
     expect(HARD_CAP).toBe(26);
     expect(s.shown).toBe(26);
     expect(s.queue).toHaveLength(26);
     expect(s.results).toHaveLength(20);
+    checkPlayed(s.queue);
   });
 
   it('une carte ratée revient avant le jeu final : le jeu reste la dernière carte jouée', () => {
     for (const game of ['match', 'memory'] as const) {
-      const cards = [card(1, 'recognize'), card(2, 'truefalse'), card(3, 'gap'), card(4, game)];
+      const cards = [card(1, 'order'), card(2, 'truefalse'), card(3, 'spell'), card(4, game)];
       const order: string[] = [];
       const s = play(startRunner(plan(cards, 'daily')), (c) => {
         order.push(`${c.type}:${c.item.id}`);
         return c.item.id !== 'i2';
       });
-      expect(order).toEqual(['recognize:i1', 'truefalse:i2', `gap:i3`, 'truefalse:i2', `${game}:i4`]);
+      expect(order).toEqual(['order:i1', 'truefalse:i2', `spell:i3`, 'truefalse:i2', `${game}:i4`]);
       expect(s.done).toBe(true);
     }
   });
@@ -164,10 +183,10 @@ describe('déroulé', () => {
       return s.shown - cards.length;
     };
     for (const n of [20, 21, 22, 23, 24, 25, 26]) {
-      const scored = Array.from({ length: n }, (_, k) => card(k, k % 2 === 0 ? 'recognize' : 'gap'));
+      const scored = Array.from({ length: n }, (_, k) => card(k, MIXED[k % MIXED.length]));
       const withGame = [...scored, card(99, 'match')];
       expect(requeued(withGame), `${n} cartes`).toBe(requeued(scored));
-      expect(requeued(scored)).toBe(HARD_CAP - n);
+      expect(requeued(scored)).toBe(Math.max(0, HARD_CAP - n));
       // Et le jeu est joué en dernier.
       const order: string[] = [];
       play(startRunner(plan(withGame, 'daily')), (c) => (order.push(c.type), false));
@@ -176,7 +195,8 @@ describe('déroulé', () => {
   });
 
   it('plafonne aussi en révision, mais pas en leçon', () => {
-    const cards = Array.from({ length: 20 }, (_, n) => card(n, 'recognize'));
+    const types = ['order', 'spell', 'build'] as const;
+    const cards = Array.from({ length: 20 }, (_, n) => card(n, types[n % 3]));
     expect(play(startRunner(plan(cards, 'review')), () => false).shown).toBe(26);
     expect(play(startRunner(plan(cards, 'lesson')), () => false).shown).toBe(40);
   });
@@ -244,7 +264,7 @@ describe('déroulé', () => {
   });
 
   it('ne modifie jamais l état reçu', () => {
-    const s0 = startRunner(plan([card(1, 'recognize'), card(2, 'speak')]));
+    const s0 = startRunner(plan([card(1, 'recognize'), card(2, 'speak'), card(3, 'order')]));
     const copy = JSON.stringify(s0);
     const s1 = answer(s0, false);
     const s2 = next(s1);
@@ -266,21 +286,88 @@ describe('écouter la scène, comprendre, fabriquer, répondre', () => {
 
   it('comprendre, fabriquer et répondre sont remises une fois, résultat du premier essai', () => {
     for (const t of ['hear', 'build', 'reply'] as const) {
-      let s = startRunner(plan([card(1, t), card(2, 'recognize')], 'daily'));
+      let s = startRunner(plan([card(1, t), card(2, 'speak'), card(3, 'order')], 'daily'));
       s = next(answer(s, false));
-      expect(s.queue.map((c) => c.type)).toEqual([t, 'recognize', t]);
-      s = play(s, (c) => c.type === 'recognize');
-      expect(s.shown).toBe(3);
+      expect(s.queue.map((c) => c.type)).toEqual([t, 'speak', 'order', t]);
+      s = play(s, (c) => c.type !== t);
+      expect(s.shown).toBe(4);
       expect(s.results).toEqual([
         { itemId: 'i1', type: t, correct: false },
-        { itemId: 'i2', type: 'recognize', correct: true },
+        { itemId: 'i2', type: 'speak', correct: true },
+        { itemId: 'i3', type: 'order', correct: true },
       ]);
     }
   });
 
   it('elles respectent le plafond de 26', () => {
-    const types = ['hear', 'build', 'reply'] as const;
-    const cards = Array.from({ length: 20 }, (_, n) => card(n, types[n % 3]));
+    const types = ['hear', 'build', 'speak', 'reply', 'order'] as const;
+    const cards = Array.from({ length: 20 }, (_, n) => card(n, types[n % 5]));
     expect(play(startRunner(plan(cards, 'daily')), () => false).shown).toBe(HARD_CAP);
+  });
+});
+
+describe('remise des cartes ratées : quatre cartes plus loin, sans casser la variété', () => {
+  /** Les sortes de la file, dans l'ordre. */
+  const typesOf = (s: RunnerState): string[] => s.queue.map((c) => `${c.type}:${c.item.id}`);
+
+  it('une carte ratée revient quatre cartes plus loin, jamais en bloc à la fin', () => {
+    const cards = [card(1, 'recognize'), card(2, 'order'), card(3, 'speak'), card(4, 'spell'), card(5, 'build'), card(6, 'gap'), card(7, 'speak')];
+    const s = answer(startRunner(plan(cards, 'daily')), false);
+    expect(typesOf(s)).toEqual(['recognize:i1', 'order:i2', 'speak:i3', 'spell:i4', 'recognize:i1', 'build:i5', 'gap:i6', 'speak:i7']);
+  });
+
+  it('la place est décalée (au plus de 2) pour ne pas coller deux cartes de même sorte', () => {
+    // Quatre cartes plus loin, la carte remise toucherait une autre carte reconnaître : décalée d'une place.
+    const cards = [card(1, 'recognize'), card(2, 'order'), card(3, 'speak'), card(4, 'spell'), card(5, 'recognize'), card(6, 'build'), card(7, 'speak'), card(8, 'order')];
+    const s = answer(startRunner(plan(cards, 'daily')), false);
+    const q = s.queue;
+    const at = q.findIndex((c, i) => i > 0 && c.item.id === 'i1');
+    expect(Math.abs(at - 4)).toBeLessThanOrEqual(2);
+    checkPlayed(q);
+  });
+
+  it('jamais une quatrième carte « choisir » à la suite', () => {
+    // Quatre cartes plus loin, il y a déjà trois « choisir » à la suite : la carte va ailleurs, au plus 2 places plus loin.
+    const cards = [card(1, 'recognize'), card(2, 'order'), card(3, 'truefalse'), card(4, 'listen'), card(5, 'gap'), card(6, 'spell'), card(7, 'speak'), card(8, 'build'), card(9, 'order')];
+    const s = answer(startRunner(plan(cards, 'daily')), false);
+    expect(s.queue).toHaveLength(10);
+    checkPlayed(s.queue);
+  });
+
+  it('peu de cartes restantes : juste avant le jeu final ; le jeu du milieu n’est jamais déplacé ni remis', () => {
+    const cards = [card(1, 'order'), card(2, 'memory'), card(3, 'recognize'), card(4, 'match')];
+    let s = startRunner(plan(cards, 'daily'));
+    s = next(answer(s, false));
+    expect(typesOf(s)).toEqual(['order:i1', 'memory:i2', 'recognize:i3', 'order:i1', 'match:i4']);
+    s = next(answer(s, false));
+    expect(s.queue).toHaveLength(5);
+  });
+
+  it('aucune place possible : la carte n’est pas remise (la variété passe avant)', () => {
+    // Seule place avant le jeu : entre deux cartes « choisir » qui font déjà une suite de trois avec elle.
+    const cards = [card(1, 'recognize'), card(2, 'truefalse'), card(3, 'listen'), card(4, 'memory')];
+    const s = answer(startRunner(plan(cards, 'daily')), false);
+    expect(s.queue).toHaveLength(4);
+    expect(s.results).toEqual([{ itemId: 'i1', type: 'recognize', correct: false }]);
+  });
+
+  it('une carte « choisir » n’est remise que si la part de « choisir » reste sous 55 % (ou sous celle du plan)', () => {
+    // Plan à 50 % : remettre la carte reconnaître donnerait 3 sur 5.
+    const cards = [card(1, 'recognize'), card(2, 'order'), card(3, 'speak'), card(4, 'truefalse')];
+    const s = answer(startRunner(plan(cards, 'daily')), false);
+    expect(s.queue).toHaveLength(4);
+    expect(CHOICE_SHARE_MAX).toBe(0.55);
+    // Une carte « assembler » ratée revient, elle.
+    const t = next(answer(next(answer(startRunner(plan(cards, 'daily')), true)), false));
+    expect(t.queue).toHaveLength(5);
+  });
+
+  it('une séance entière toute ratée : la séance jouée garde les règles de variété', () => {
+    for (let shift = 0; shift < MIXED.length; shift++) {
+      const cards = Array.from({ length: 18 }, (_, n) => card(n, MIXED[(n + shift) % MIXED.length]));
+      const s = play(startRunner(plan([...cards, card(99, 'match')], 'daily')), () => false);
+      checkPlayed(s.queue);
+      expect(s.queue.at(-1)?.type).toBe('match');
+    }
   });
 });

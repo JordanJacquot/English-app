@@ -234,7 +234,8 @@ describe('séance', () => {
 
   it('une mauvaise réponse montre la bonne, la dit, et la carte revient plus tard', async () => {
     const base = { ...emptyProgress(), items: { [HELLO.id]: dueState(3), [FINE.id]: dueState(3) } };
-    await open([card('recognize', HELLO), card('recognize', FINE)], base);
+    // Deux sortes différentes : la carte ratée revient plus loin sans coller une carte de même sorte.
+    await open([card('recognize', HELLO), card('translate', FINE)], base);
     voice.calls = [];
     choice('Au revoir').click();
     expect(choice('Au revoir').classList.contains('etat-faux')).toBe(true);
@@ -248,7 +249,7 @@ describe('séance', () => {
     button('Suivant').click();
     await flush();
     const seen = await playToEnd();
-    expect(seen).toEqual(['recognize:t1-l1-fine', 'recognize:t1-l1-hello']);
+    expect(seen).toEqual(['translate:t1-l1-fine', 'recognize:t1-l1-hello']);
     const saved = await loadProgress(store);
     expect(saved.items[HELLO.id].level).toBe(1);
     expect(saved.items[FINE.id].level).toBe(4);

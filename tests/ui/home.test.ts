@@ -10,6 +10,12 @@ import { previewDaily } from '../../src/core/session';
 import { allLessons } from '../../src/content';
 import type { Item } from '../../src/content/types';
 
+// L'annonce de l'accueil, observée sans rien changer à ce qu'elle rend.
+vi.mock('../../src/core/session', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/core/session')>();
+  return { ...real, previewDaily: vi.fn(real.previewDaily) };
+});
+
 const TODAY = '2026-12-01';
 /** L'heure du téléphone, modifiable par un test. */
 let clock = new Date(2026, 11, 1, 10, 0, 0);
@@ -373,6 +379,18 @@ describe('son anglais absent', () => {
     button(T.home.installVoice).click();
     await flush();
     expect(voice.calls.some((c) => c.method === 'openVoiceSetup')).toBe(true);
+  });
+
+  it('sans voix anglaise, l’annonce décrit la séance sans voix ; avec la voix, la séance avec voix', async () => {
+    voice.englishVoice = false;
+    const app = await startSettled();
+    expect(app.hasVoice).toBe(false);
+    expect(vi.mocked(previewDaily).mock.calls.at(-1)).toEqual([app.progress, TODAY, false]);
+    root.innerHTML = '';
+    voice.englishVoice = true;
+    const other = await startSettled();
+    expect(other.hasVoice).toBe(true);
+    expect(vi.mocked(previewDaily).mock.calls.at(-1)).toEqual([other.progress, TODAY, true]);
   });
 
   it('voix anglaise présente : pas d’avis', async () => {

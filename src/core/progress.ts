@@ -36,7 +36,7 @@ export interface Progress {
   recent: string[];
 }
 
-/** Le nombre de phrases et répliques retenues dans ecent. */
+/** Le nombre de phrases et répliques retenues dans `recent`. */
 export const RECENT_MAX = 12;
 
 export interface KeyValueStore {

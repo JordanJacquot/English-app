@@ -84,8 +84,20 @@ function playMatch(root: HTMLElement): void {
 /**
  * Paires cachées, avec une mémoire parfaite : on retourne une carte inconnue ; si sa partenaire a déjà été vue, on
  * la retourne aussi ; sinon une autre inconnue, et on attend qu'elles se recachent si elles ne vont pas ensemble.
+ * Une séance peut avoir deux jeux de paires (au milieu et à la fin) : si le test ne simule pas l'horloge, elle est
+ * simulée le temps de la partie (minuteries seulement), pour ne pas attendre pour de vrai.
  */
 async function playMemory(root: HTMLElement): Promise<void> {
+  if (vi.isFakeTimers()) return playMemoryCards(root);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+  try {
+    await playMemoryCards(root);
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+async function playMemoryCards(root: HTMLElement): Promise<void> {
   const cards = (): HTMLButtonElement[] => [...root.querySelectorAll<HTMLButtonElement>('.memoire .memoire-carte')];
   const seen = new Map<number, { side: 'en' | 'fr'; text: string }>();
   const read = (i: number): { side: 'en' | 'fr'; text: string } => {

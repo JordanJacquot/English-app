@@ -1191,29 +1191,33 @@ describe('séance du jour jusqu’au bout, jeux compris', () => {
     return p;
   }
 
-  it.each([
-    ['match', 0],
-    ['memory', 1],
-  ] as const)('le jeu du jour (%s) se joue jusqu’à la fin, présentations comprises, sans changer de niveau', async (type, days) => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    voice.listening = false;
-    const p = progressWith(days);
-    const app = await start(p);
-    const daily = planDaily(app.progress, TODAY, seeded(3));
-    const game = daily.cards.at(-1)!;
-    expect(game.type).toBe(type as CardType);
-    app.go({ name: 'session', plan: daily });
-    await flush();
-    await playSessionToEnd(root);
-    expect(onDone()).toBe(true);
-    const saved = await loadProgress(store);
-    expect(saved.seenIntros).toContain(type);
-    expect(saved.lastDailyDone).toBe(TODAY);
-    // Les mots du jeu ne bougent que par leurs cartes notées, jamais par le jeu.
-    const scored = new Set(daily.cards.filter((c) => c !== game).map((c) => c.item.id));
-    for (const it of game.group!) {
-      if (!scored.has(it.id)) expect(saved.items[it.id]).toEqual(p.items[it.id]);
-    }
-    expect(orientation.last()).toBe('portrait');
-  });
+  it.each([0, 1])(
+    'les paires au milieu et relier à la fin se jouent jusqu’au bout, présentations comprises, sans changer de niveau (rang %i)',
+    async (days) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      voice.listening = false;
+      const p = progressWith(days);
+      const app = await start(p);
+      const daily = planDaily(app.progress, TODAY, seeded(3));
+      const games = daily.cards.filter((c) => c.type === 'match' || c.type === 'memory');
+      expect(games.map((c) => c.type)).toEqual(['memory', 'match']);
+      expect(daily.cards.at(-1)).toBe(games[1]);
+      app.go({ name: 'session', plan: daily });
+      await flush();
+      const seen: string[] = [];
+      await playSessionToEnd(root, { seen });
+      expect(onDone()).toBe(true);
+      expect(seen.filter((t) => t === 'memory' || t === 'match')).toEqual(['memory', 'match']);
+      const saved = await loadProgress(store);
+      expect(saved.seenIntros).toEqual(expect.arrayContaining(['memory', 'match']));
+      expect(saved.lastDailyDone).toBe(TODAY);
+      // Les mots des jeux ne bougent que par leurs cartes notées, jamais par les jeux.
+      const scored = new Set(daily.cards.filter((c) => !games.includes(c)).map((c) => c.item.id));
+      for (const it of games.flatMap((g) => g.group!)) {
+        if (!scored.has(it.id)) expect(saved.items[it.id]).toEqual(p.items[it.id]);
+      }
+      // Relier, joué à l'horizontale à la fin, rend la verticale.
+      expect(orientation.last()).toBe('portrait');
+    },
+  );
 });

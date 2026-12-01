@@ -25,8 +25,8 @@ function themeButton(app: App): HTMLButtonElement {
 
 /**
  * La grande carte de la séance du jour : ce qu'elle contient (les nombres, puis une scène à écouter et un jeu quand
- * il y en a, avec une petite icône), puis « Commencer » ou « Continuer ». Sans voix anglaise, les nombres restent ceux
- * de la séance avec voix (l'annonce ne sait composer que celle-là) : une nouveauté de plus ou de moins, rarement.
+ * il y en a, avec une petite icône), puis « Commencer » ou « Continuer ». Sans voix anglaise, les nombres sont ceux
+ * de la séance sans voix, celle qui sera jouée.
  */
 function todayCard(app: App, preview: DailyPreview, doneToday: boolean): HTMLElement {
   const lines =
@@ -96,7 +96,7 @@ export function render(app: App, root: HTMLElement, _screen: ScreenOf<'home'>): 
   const learned = learnedCount(p);
   const days = daysCount(p);
   const doneToday = p.lastDailyDone === app.today();
-  const preview = previewDaily(p, app.today());
+  const preview = previewDaily(p, app.today(), app.hasVoice !== false);
 
   const tiles = [
     learned > 0 && tile(learned, T.home.learnedLabel(learned)),

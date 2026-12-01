@@ -265,6 +265,26 @@ export function spellCard(item: Item, rng: Rng): Card {
 }
 
 /**
+ * Les mots qu'un jeu peut prendre, par réserves dans l'ordre de préférence (chaque réserve mélangée) : des mots
+ * courts seulement (anglais et français d'au plus GAME_TEXT_MAX lettres), sans deux anglais ni deux français pareils.
+ */
+export function gameGroup(tiers: readonly Item[][], rng: Rng): Item[] {
+  const fits = (i: Item): boolean =>
+    i.kind === 'word' && i.en.length <= GAME_TEXT_MAX && i.fr.length <= GAME_TEXT_MAX;
+  const group: Item[] = [];
+  const seen = new Set<string>();
+  for (const tier of tiers) {
+    for (const i of shuffle(tier.filter(fits), rng)) {
+      const keys = [`id:${i.id}`, `en:${norm(i.en)}`, `fr:${norm(i.fr)}`];
+      if (keys.some((k) => seen.has(k))) continue;
+      keys.forEach((k) => seen.add(k));
+      group.push(i);
+    }
+  }
+  return group;
+}
+
+/**
  * Le jeu du jour, non noté. Ses mots viennent d'abord de `preferred` (les éléments de la séance, ceux qu'elle y
  * découvre compris), puis au hasard parmi les appris ; des mots courts seulement, sans deux anglais ni deux
  * français pareils. Paires cachées dès MEMORY_UNLOCK mots ainsi utilisables, relier dès MATCH_UNLOCK ; quand les
@@ -280,16 +300,7 @@ export function gameCard(
   allowed: readonly CardType[] = ['match', 'memory'],
 ): Card | null {
   const learned = programItems().filter((i) => p.items[i.id] !== undefined);
-  const fits = (i: Item): boolean =>
-    i.kind === 'word' && i.en.length <= GAME_TEXT_MAX && i.fr.length <= GAME_TEXT_MAX;
-  const group: Item[] = [];
-  const seen = new Set<string>();
-  for (const i of [...shuffle(preferred.filter(fits), rng), ...shuffle(learned.filter(fits), rng)]) {
-    const keys = [`id:${i.id}`, `en:${norm(i.en)}`, `fr:${norm(i.fr)}`];
-    if (keys.some((k) => seen.has(k))) continue;
-    keys.forEach((k) => seen.add(k));
-    group.push(i);
-  }
+  const group = gameGroup([preferred, learned], rng);
 
   const open: { type: CardType; size: number }[] = [];
   if (group.length >= MATCH_UNLOCK && allowed.includes('match')) open.push({ type: 'match', size: MATCH_PAIRS });

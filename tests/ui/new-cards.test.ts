@@ -179,7 +179,8 @@ describe('vrai ou faux', () => {
   });
 
   it('vrai sur une mauvaise traduction : pas tout à fait, sans rouge, la bonne traduction rappelée et dite', async () => {
-    await open([falseCard(HELLO, GOODBYE.fr)], learned([HELLO]));
+    // Une découverte ensuite : la carte ratée revient après elle (jamais collée à elle-même).
+    await open([falseCard(HELLO, GOODBYE.fr), { type: 'discover', item: GOOD_NIGHT, choices: [] }], learned([HELLO]));
     voice.calls = [];
     choice(T.cards.saysTrue).click();
     expect(choice(T.cards.saysTrue).classList.contains('etat-faux')).toBe(true);
@@ -189,6 +190,9 @@ describe('vrai ou faux', () => {
     expect(band()!.textContent).toContain(`Hello ${T.cards.means} ${fr(HELLO.fr)}`);
     expect(voice.spoken()).toEqual(['Hello']);
     expect(document.activeElement).toBe(button(T.cards.next));
+    button(T.cards.next).click();
+    await flush();
+    expect(shownType()).toBe('discover');
     button(T.cards.next).click();
     await flush();
     // Ratée : elle revient une fois, et le niveau repart du début.
@@ -608,13 +612,15 @@ describe('« Nouveau jeu »', () => {
 
 describe('séance du jour avec les nouveaux exercices', () => {
   it('la séance tirée par la logique se joue au bout, présentations comprises', async () => {
-    // Des révisions à chaque niveau : vrai ou faux possible aux niveaux 1 et 2, mot manquant pour la phrase de
-    // niveau 3, épeler aux niveaux 4 et 5 ; et une nouveauté par une leçon pas encore faite.
+    // Des révisions à plusieurs niveaux : vrai ou faux possible aux niveaux 1 et 2, mot manquant pour les phrases
+    // déjà remises dans l'ordre la dernière fois, épeler aux niveaux 4 et 5 ; et une nouveauté d'une leçon pas encore
+    // faite.
     const p = emptyProgress();
     p.settings.speakCards = false;
     p.items[HELLO.id] = dueState(1);
     p.items[GOODBYE.id] = dueState(2);
-    p.items[I_AM_FINE.id] = dueState(3);
+    p.items[I_AM_FINE.id] = { ...dueState(1), last: 'order' };
+    p.items[HOW.id] = { ...dueState(1), last: 'order' };
     p.items[GOOD_NIGHT.id] = dueState(4);
     p.items[item('t1-l1-fine').id] = dueState(5);
     voice.listening = false;
@@ -639,7 +645,9 @@ describe('séance du jour avec les nouveaux exercices', () => {
     expect(saved.seenIntros).toEqual(expect.arrayContaining(['gap', 'spell', 'truefalse']));
     const game = daily.cards.at(-1)!.type;
     expect(['match', 'memory']).toContain(game);
-    expect([...saved.seenIntros].sort()).toEqual(['gap', game, 'spell', 'truefalse'].sort());
+    // Le jeu de paires du milieu et le jeu final.
+    const games = [...new Set(daily.cards.filter((c) => c.type === 'match' || c.type === 'memory').map((c) => c.type))];
+    expect([...saved.seenIntros].sort()).toEqual(['gap', ...games, 'spell', 'truefalse'].sort());
     expect(saved.lastDailyDone).toBe(TODAY);
     // La scène de la leçon est vraiment affichée et écoutée jusqu'au bout.
     const scene = daily.cards.find((c) => c.type === 'scene');
