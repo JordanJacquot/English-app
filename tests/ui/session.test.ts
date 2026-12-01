@@ -66,6 +66,18 @@ async function start(p?: Progress): Promise<App> {
   return startApp(root, { voice, store, rng: seeded(1), now });
 }
 
+/** Démarre et laisse la vérification de la voix aller au bout (confirmation d'une absence comprise). */
+async function startSettled(p?: Progress): Promise<App> {
+  vi.useFakeTimers();
+  try {
+    const app = await start(p);
+    await vi.advanceTimersByTimeAsync(5_000);
+    return app;
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
 async function open(cards: Card[], p?: Progress, kind: SessionPlan['kind'] = 'daily'): Promise<App> {
   const app = await start(p);
   app.go({ name: 'session', plan: plan(cards, kind) });
@@ -588,8 +600,7 @@ describe('sans voix anglaise sur le téléphone', () => {
     voice.listening = false;
     if (hasVoice === null) voice.hasEnglishVoice = () => new Promise<boolean>(() => {});
     else voice.englishVoice = hasVoice;
-    const app = await start();
-    await flush();
+    const app = await startSettled();
     expect(app.hasVoice).toBe(hasVoice);
     const p = planDaily(app.progress, TODAY, seeded(1));
     app.go({ name: 'session', plan: p });
@@ -613,14 +624,31 @@ describe('sans voix anglaise sur le téléphone', () => {
 
   it('une révision écouter sans carte reconnaître devient une carte reconnaître, texte affiché', async () => {
     voice.englishVoice = false;
-    const app = await start({ ...emptyProgress(), items: { [FINE.id]: dueState(3), [HELLO.id]: dueState(1) } });
-    await flush();
+    const app = await startSettled({ ...emptyProgress(), items: { [FINE.id]: dueState(3), [HELLO.id]: dueState(1) } });
     app.go({ name: 'session', plan: plan([card('listen', FINE), card('recognize', HELLO), card('listen', HELLO)]) });
     await flush();
     expect(shown()).toEqual({ type: 'recognize', item: FINE });
     expect(root.textContent).toContain(FINE.en);
     const seen = await playToEnd();
     expect(seen).toEqual(['recognize:t1-l1-fine', 'recognize:t1-l1-hello']);
+  });
+});
+
+describe('voix pas encore confirmée', () => {
+  it('une séance ouverte pendant la confirmation garde ses cartes écouter', async () => {
+    voice.englishVoice = false;
+    vi.useFakeTimers();
+    try {
+      const app = await start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(app.hasVoice).toBeNull();
+      app.go({ name: 'session', plan: plan([card('listen', FINE), card('recognize', HELLO)]) });
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(app.hasVoice).toBe(false);
+      expect(shown()).toEqual({ type: 'listen', item: FINE });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

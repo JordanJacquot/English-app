@@ -34,6 +34,18 @@ function setVisibility(state: 'visible' | 'hidden'): void {
   document.dispatchEvent(new Event('visibilitychange'));
 }
 
+/** Démarre et laisse la vérification de la voix aller au bout (confirmation d'une absence comprise). */
+async function startSettled(p?: Progress): Promise<App> {
+  vi.useFakeTimers();
+  try {
+    const app = await start(p);
+    await vi.advanceTimersByTimeAsync(5_000);
+    return app;
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
 const voiceChecks = (): number => voice.calls.filter((c) => c.method === 'hasEnglishVoice').length;
 
 async function start(p?: Progress): Promise<App> {
@@ -226,11 +238,12 @@ describe('réglages', () => {
 });
 
 describe('son anglais absent', () => {
-  it('sans voix anglaise : un avis calme et « Installer le son », qui ouvre l’installation', async () => {
+  it('sans voix anglaise : un avis calme et « Installer la voix anglaise », qui ouvre l’installation', async () => {
     voice.englishVoice = false;
-    const app = await start();
-    await flush();
+    const app = await startSettled();
     expect(app.hasVoice).toBe(false);
+    expect(T.home.noVoice).toBe("La voix anglaise n'est pas encore installée sur ce téléphone.");
+    expect(T.home.installVoice).toBe(T.settings.installVoice);
     expect(root.textContent).toContain(T.home.noVoice);
     const notice = root.querySelector('.avis-son')!;
     expect(notice).not.toBeNull();
@@ -264,8 +277,7 @@ describe('son anglais absent', () => {
 
   it('au retour dans l’appli, la voix est revérifiée et l’avis disparaît si elle est là', async () => {
     voice.englishVoice = false;
-    const app = await start();
-    await flush();
+    const app = await startSettled();
     expect(root.textContent).toContain(T.home.noVoice);
     voice.englishVoice = true;
     setVisibility('hidden');
@@ -280,9 +292,18 @@ describe('son anglais absent', () => {
     await flush();
     voice.englishVoice = false;
     button('Réglages').click();
-    button('Tester le son').click();
-    await flush();
-    expect(app.hasVoice).toBe(false);
+    vi.useFakeTimers();
+    try {
+      button('Tester le son').click();
+      await vi.advanceTimersByTimeAsync(0);
+      // L'aide s'affiche tout de suite, mais l'appli attend la confirmation avant de croire qu'il n'y a pas de voix.
+      expect(root.textContent).toContain(T.settings.noVoice);
+      expect(app.hasVoice).toBe(true);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(app.hasVoice).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
     voice.englishVoice = true;
     button('Installer la voix anglaise').click();
     await flush();
@@ -290,6 +311,88 @@ describe('son anglais absent', () => {
     button('Retour').click();
     expect(root.textContent).not.toContain(T.home.noVoice);
   });
+});
+
+describe('confirmation de l’absence de voix', () => {
+  /** hasEnglishVoice répond tour à tour les valeurs données, puis la dernière. */
+  function answers(...list: boolean[]): void {
+    let n = 0;
+    voice.hasEnglishVoice = async () => {
+      voice.calls.push({ method: 'hasEnglishVoice' });
+      return list[Math.min(n++, list.length - 1)];
+    };
+  }
+
+  async function withTimers(run: () => Promise<void>): Promise<void> {
+    vi.useFakeTimers();
+    try {
+      await run();
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it('faux puis vrai à la deuxième demande : vrai, et jamais d’avis', () =>
+    withTimers(async () => {
+      answers(false, true);
+      const app = await start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(app.hasVoice).toBeNull();
+      expect(root.querySelector('.avis-son')).toBeNull();
+      await vi.advanceTimersByTimeAsync(2_500);
+      expect(app.hasVoice).toBe(true);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(app.hasVoice).toBe(true);
+      expect(root.querySelector('.avis-son')).toBeNull();
+      expect(voiceChecks()).toBe(2);
+    }));
+
+  it('trois fois faux : faux, et l’avis n’apparaît qu’après la troisième réponse', () =>
+    withTimers(async () => {
+      answers(false);
+      const app = await start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(app.hasVoice).toBeNull();
+      await vi.advanceTimersByTimeAsync(2_500);
+      expect(app.hasVoice).toBeNull();
+      expect(root.querySelector('.avis-son')).toBeNull();
+      expect(voiceChecks()).toBe(2);
+      await vi.advanceTimersByTimeAsync(2_500);
+      expect(voiceChecks()).toBe(3);
+      expect(app.hasVoice).toBe(false);
+      expect(root.querySelector('.avis-son')).not.toBeNull();
+    }));
+
+  it('vrai tout de suite : vrai sans attente, une seule demande', () =>
+    withTimers(async () => {
+      answers(true);
+      const app = await start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(app.hasVoice).toBe(true);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(voiceChecks()).toBe(1);
+    }));
+
+  it('une vérification plus récente annule les reprises de la plus ancienne', () =>
+    withTimers(async () => {
+      answers(false);
+      await start();
+      await vi.advanceTimersByTimeAsync(1_000);
+      setVisibility('visible');
+      await vi.advanceTimersByTimeAsync(10_000);
+      // 1 demande de la première vérification, puis 3 de la seconde.
+      expect(voiceChecks()).toBe(4);
+    }));
+
+  it('appli retirée de la page : les reprises sont abandonnées', () =>
+    withTimers(async () => {
+      answers(false);
+      await start();
+      await vi.advanceTimersByTimeAsync(0);
+      document.body.innerHTML = '';
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(voiceChecks()).toBe(1);
+    }));
 });
 
 describe('retour au premier plan', () => {

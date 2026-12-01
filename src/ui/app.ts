@@ -19,6 +19,12 @@ export interface App {
   rng: Rng;
   /** Le téléphone a-t-il une voix anglaise ? null tant que la réponse n'est pas connue. */
   hasVoice: boolean | null;
+  /**
+   * Redemande au téléphone s'il a une voix anglaise, sans attendre. Un oui s'applique tout de suite ; un non n'est
+   * retenu qu'après deux nouvelles demandes, 2,5 secondes d'écart chacune (au démarrage, le moteur de voix d'Android
+   * peut répondre non avant d'être prêt). Une vérification plus récente annule la précédente.
+   */
+  checkVoice(): void;
   today(): Day;
   /** Vide l'écran, affiche `screen`, remonte en haut, et remet `onBack` à null. */
   go(screen: Screen): void;
@@ -69,6 +75,10 @@ export function applyTextSize(size: Settings['textSize']): void {
   html.classList.add(SIZE_CLASSES[size]);
 }
 
+/** Demandes qui doivent toutes répondre non pour croire qu'il n'y a pas de voix anglaise, et leur écart. */
+const VOICE_ASKS = 3;
+const VOICE_RETRY_DELAY = 2_500;
+
 export async function startApp(
   root: HTMLElement,
   deps: { voice: Voice; store: KeyValueStore; rng: Rng; now: () => Date },
@@ -83,6 +93,7 @@ export async function startApp(
     store: deps.store,
     rng: deps.rng,
     hasVoice: null,
+    checkVoice: () => checkVoice(),
     onBack: null,
     today: () => toDay(deps.now()),
     go(screen) {
@@ -109,16 +120,36 @@ export async function startApp(
     if (current === 'home') app.go({ name: 'home' });
   }
 
-  /** Demande au téléphone s'il a une voix anglaise, sans attendre ; l'accueil suit si l'avis doit changer. */
+  /** Numéro de la vérification la plus récente, et sa reprise en attente. */
+  let voiceCheck = 0;
+  let voiceRetry: ReturnType<typeof setTimeout> | undefined;
+
+  /** Retient la réponse ; l'accueil suit si l'avis doit apparaître ou disparaître. */
+  function setVoice(has: boolean): void {
+    const noticeBefore = app.hasVoice === false;
+    app.hasVoice = has;
+    if (noticeBefore !== (has === false)) refreshHome();
+  }
+
   function checkVoice(): void {
-    void app.voice
-      .hasEnglishVoice()
-      .then((has) => {
-        const noticeBefore = app.hasVoice === false;
-        app.hasVoice = has;
-        if (noticeBefore !== (has === false) && root.isConnected) refreshHome();
-      })
-      .catch((e: unknown) => console.warn(e));
+    const id = ++voiceCheck;
+    clearTimeout(voiceRetry);
+    let noCount = 0;
+    const ask = (): void => {
+      void app.voice
+        .hasEnglishVoice()
+        .then((has) => {
+          if (id !== voiceCheck || !root.isConnected) return;
+          if (has) return setVoice(true);
+          noCount++;
+          if (noCount >= VOICE_ASKS) return setVoice(false);
+          voiceRetry = setTimeout(() => {
+            if (root.isConnected) ask();
+          }, VOICE_RETRY_DELAY);
+        })
+        .catch((e: unknown) => console.warn(e));
+    };
+    ask();
   }
 
   /** Retour au premier plan : l'accueil peut avoir changé de jour, et la voix a pu être installée entre-temps. */

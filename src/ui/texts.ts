@@ -30,8 +30,8 @@ export const T = {
     words: 'Mes mots',
     settings: 'Réglages',
     /** Avis calme quand le téléphone n'a pas de voix anglaise. */
-    noVoice: "Le son anglais n'est pas encore installé sur ce téléphone.",
-    installVoice: 'Installer le son',
+    noVoice: "La voix anglaise n'est pas encore installée sur ce téléphone.",
+    installVoice: 'Installer la voix anglaise',
   },
 
   settings: {
