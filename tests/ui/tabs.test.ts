@@ -92,6 +92,9 @@ describe('icônes', () => {
     'truefalse',
     'gap',
     'letters',
+    'match',
+    'memory',
+    'rotate',
   ];
 
   it.each(NAMES)('« %s » : un dessin en traits, de la couleur du texte, caché au lecteur d’écran', (name) => {

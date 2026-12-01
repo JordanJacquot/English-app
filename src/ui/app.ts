@@ -4,6 +4,7 @@ import { toDay, type Day } from '../core/dates';
 import { loadProgress, saveProgress, type KeyValueStore, type Progress, type Settings } from '../core/progress';
 import type { SessionPlan } from '../core/session';
 import { exitApp, onBackButton } from '../platform/back';
+import type { Orientation } from '../platform/orientation';
 import type { Voice } from '../platform/voice';
 import * as done from './screens/done';
 import * as home from './screens/home';
@@ -16,6 +17,11 @@ import { applyTheme } from './theme';
 export interface App {
   progress: Progress;
   voice: Voice;
+  /**
+   * Sens de l'écran : la verticale partout, l'horizontale seulement pendant le jeu « Relier » (c'est l'écran de
+   * séance qui en décide). Ne fait rien hors du téléphone.
+   */
+  orientation: Orientation;
   store: KeyValueStore;
   rng: Rng;
   /** Le téléphone a-t-il une voix anglaise ? null tant que la réponse n'est pas connue. */
@@ -78,13 +84,17 @@ export function applyTextSize(size: Settings['textSize']): void {
 
 /** Demandes qui doivent toutes répondre non pour croire qu'il n'y a pas de voix anglaise, et leur écart. */
 const VOICE_ASKS = 3;
+
+const NO_ROTATION: Orientation = { lockLandscape: async () => {}, lockPortrait: async () => {} };
 const VOICE_RETRY_DELAY = 2_500;
 
 export async function startApp(
   root: HTMLElement,
-  deps: { voice: Voice; store: KeyValueStore; rng: Rng; now: () => Date },
+  deps: { voice: Voice; store: KeyValueStore; rng: Rng; now: () => Date; orientation?: Orientation },
 ): Promise<App> {
   const progress = await loadProgress(deps.store);
+  // Sans sens de l'écran fourni (essais), rien ne tourne.
+  const orientation = deps.orientation ?? NO_ROTATION;
   applyTextSize(progress.settings.textSize);
   applyTheme(progress.settings.theme);
   let current: ScreenName = 'home';
@@ -92,6 +102,7 @@ export async function startApp(
   const app: App = {
     progress,
     voice: deps.voice,
+    orientation,
     store: deps.store,
     rng: deps.rng,
     hasVoice: null,
@@ -166,6 +177,8 @@ export async function startApp(
     checkVoice();
   }
 
+  // Le manifeste ne bloque plus l'écran à la verticale : l'appli l'impose elle-même, sauf pendant « Relier ».
+  void orientation.lockPortrait();
   onBackButton(() => app.back());
   document.addEventListener('visibilitychange', onVisibility);
   app.go({ name: 'home' });

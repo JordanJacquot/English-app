@@ -207,7 +207,7 @@ describe('séance', () => {
     expect(root.textContent).toContain('Hello');
     expect(root.textContent).toContain('Bonjour');
     voice.calls = [];
-    button('Écouter « Hello »').click();
+    button(T.done.listenTo('Hello')).click();
     expect(voice.spoken()).toEqual(['Hello']);
   });
 
@@ -298,8 +298,12 @@ describe('séance', () => {
     expect(french).toContain(' ?');
   });
 
-  it('une carte sans écran ne bloque rien : notée, elle est retirée sans résultat ; un jeu compte comme fait', async () => {
-    const base = { ...emptyProgress(), items: { [HELLO.id]: dueState(2), [FINE.id]: dueState(4) } };
+  it('une carte sans écran ne bloque rien : notée, elle est retirée sans résultat ; un jeu passé compte comme fait', async () => {
+    const base = {
+      ...emptyProgress(),
+      items: { [HELLO.id]: dueState(2), [FINE.id]: dueState(4) },
+      seenIntros: ['match'],
+    };
     const game: Card = { type: 'match', item: GOODBYE, choices: [], group: [GOODBYE, HELLO] };
     // Toutes les cartes notées ont maintenant un écran : un type inconnu tient lieu de carte notée sans écran.
     const noScreen = { type: 'inconnu' as CardType, item: FINE, choices: [] };
@@ -307,6 +311,10 @@ describe('séance', () => {
     expect(shown()?.type).toBe('recognize');
     choice(fr(HELLO.fr)).click();
     button('Suivant').click();
+    await flush();
+    // Les jeux ont maintenant leur écran : celui-ci est passé, il compte comme fait.
+    expect(shown()?.type).toBe('match');
+    button(T.games.skip).click();
     await flush();
     expect(onDone()).toBe(true);
     const saved = await loadProgress(store);

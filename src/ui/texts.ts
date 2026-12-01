@@ -95,7 +95,7 @@ export const T = {
     /** Liste vide : accueil chaleureux, qui renvoie vers le gros bouton. */
     empty: "Tu n'as pas encore appris de mots. Touche le gros bouton ci-dessous pour commencer, ils viendront ici.",
     /** Étiquette du bouton d'écoute d'une ligne (lue par le lecteur d'écran). */
-    listenTo: (en: string): string => `Écouter « ${en} »`,
+    listenTo: (en: string): string => `Écouter « ${en} »`,
   },
 
   session: {
@@ -130,6 +130,7 @@ export const T = {
       truefalse: 'Vrai ou faux ?',
       gap: 'Quel mot manque ?',
       spell: 'Écris le mot',
+      memory: 'Retrouve les paires',
     },
     /** Vrai ou faux : « Thank you veut dire Merci », et les deux gros boutons. */
     means: 'veut dire',
@@ -140,6 +141,8 @@ export const T = {
     /** Épeler : les cases du mot, une case vide, les lettres à poser. */
     spellSlots: 'Ton mot',
     spellEmpty: 'Case vide',
+    /** Une case remplie : sa lettre, et qu'un appui la rend. */
+    spellFilled: (letter: string): string => `Lettre ${String(letter).toUpperCase()}, touche pour la rendre`,
     spellLetters: 'Les lettres',
     /** Lien discret pour passer un exercice, sans rien compter. */
     skip: 'Passer',
@@ -160,7 +163,7 @@ export const T = {
     games: {
       truefalse: {
         name: 'Vrai ou faux',
-        text: 'Lis le mot anglais et sa traduction, puis touche « Vrai » si elle est bonne, sinon « Faux ».',
+        text: 'Lis le mot anglais et sa traduction, puis touche « Vrai » si elle est bonne, sinon « Faux ».',
       },
       gap: {
         name: 'Le mot manquant',
@@ -170,7 +173,34 @@ export const T = {
         name: 'Épeler',
         text: "Écoute le mot, puis touche les lettres dans l'ordre pour l'écrire.",
       },
+      match: {
+        name: 'Relier',
+        text: "Relie chaque mot anglais à sa traduction : trace un trait du doigt, ou touche un mot puis l'autre.",
+      },
+      memory: {
+        name: 'Paires cachées',
+        text: 'Retourne les cartes deux par deux pour retrouver chaque mot anglais et sa traduction.',
+      },
     },
+  },
+
+  /** Les deux jeux de la fin de séance, Relier et Paires cachées : jamais de score ni de message de reproche. */
+  games: {
+    /** Lien discret, toujours là : le jeu compte comme fait. */
+    skip: 'Passer ce jeu',
+    /** Relier : l'écran avant le jeu, qui se joue le téléphone tenu en largeur. */
+    turnTitle: 'Tourne ton téléphone',
+    turnText: 'Ce jeu se joue avec le téléphone tenu en largeur.',
+    turnDone: "C'est fait",
+    /** Relier : étiquette de la zone des mots (lue par le lecteur d'écran). */
+    board: 'Relie chaque mot à sa traduction',
+    matchDone: 'Bravo, tout est relié !',
+    /** Paires cachées : une carte encore cachée (lue par le lecteur d'écran), la langue d'une carte visible. */
+    cards: 'Les cartes',
+    hidden: 'Carte cachée',
+    tagEn: 'anglais',
+    tagFr: 'français',
+    memoryDone: 'Bravo, toutes les paires sont trouvées !',
   },
 
   done: {
@@ -190,6 +220,6 @@ export const T = {
     programDone: 'Tu as découvert tous les mots du programme ! Tu peux continuer à les revoir quand tu veux.',
     continue: 'Continuer',
     stop: "C'est bon pour aujourd'hui",
-    listenTo: (en: string): string => `Écouter « ${en} »`,
+    listenTo: (en: string): string => `Écouter « ${en} »`,
   },
 } as const;

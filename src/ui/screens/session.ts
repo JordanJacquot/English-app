@@ -21,6 +21,8 @@ import * as choice from '../cards/choice';
 import * as discover from '../cards/discover';
 import * as gap from '../cards/gap';
 import * as intro from '../cards/intro';
+import * as match from '../cards/match';
+import * as memory from '../cards/memory';
 import * as order from '../cards/order';
 import { SKIP_CARD } from '../cards/parts';
 import * as speak from '../cards/speak';
@@ -49,7 +51,15 @@ const CARDS: Partial<Record<CardType, RenderCard>> = {
   truefalse: truefalse.render,
   gap: gap.render,
   spell: spell.render,
+  match: match.render,
+  memory: memory.render,
 };
+
+/**
+ * Où en est le jeu « Relier » : `off`, ce n'est pas la carte courante ; `step`, c'est la carte courante (sa
+ * présentation ou l'écran « Tourne ton téléphone ») ; `game`, le jeu est affiché, à l'horizontale.
+ */
+type MatchPhase = 'off' | 'step' | 'game';
 
 /**
  * Mène une séance : barre de progression et croix en haut, une carte à la fois. Tout enregistrement se calcule depuis
@@ -98,19 +108,39 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
     app.save(p).catch((e: unknown) => console.warn(e));
   }
 
+  let matchPhase: MatchPhase = 'off';
+
+  /**
+   * Le seul endroit qui décide du sens de l'écran pendant la séance. À l'horizontale (et en-tête resserré) seulement
+   * pendant le jeu « Relier » affiché au premier plan. Dès que la carte « Relier » n'est plus la carte courante, quel
+   * que soit le chemin (suivant, passer, croix, retour du téléphone, fin), retour à la verticale. Appelé à chaque
+   * carte montrée, à la sortie de l'écran (`leave`), et à la mise en arrière-plan puis au retour.
+   */
+  function orient(phase: MatchPhase = matchPhase): void {
+    const before = matchPhase;
+    matchPhase = phase;
+    main.classList.toggle('seance-relier', phase === 'game');
+    const hidden = document.visibilityState === 'hidden';
+    if (phase === 'game') void (hidden ? app.orientation.lockPortrait() : app.orientation.lockLandscape());
+    else if (phase === 'off' && before !== 'off') void app.orientation.lockPortrait();
+  }
+
   function onVisibility(): void {
     if (!main.isConnected) {
       document.removeEventListener('visibilitychange', onVisibility);
       return;
     }
     if (document.visibilityState === 'hidden') save(false);
+    // Le jeu « Relier » affiché : la verticale pendant l'arrière-plan, de nouveau l'horizontale au retour.
+    if (matchPhase === 'game') orient();
   }
 
-  /** Quitte l'écran : plus de son, plus d'écoute de la mise en arrière-plan. */
+  /** Quitte l'écran : plus de son, plus d'écoute de la mise en arrière-plan, l'écran à la verticale. */
   function leave(): void {
     cardToken++;
     clearTimeout(waitTimer);
     document.removeEventListener('visibilitychange', onVisibility);
+    orient('off');
     void app.voice.stop();
   }
 
@@ -151,6 +181,7 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
     const token = ++cardToken;
     drawBar();
     const card = currentCard(state)!;
+    orient(card.type === 'match' ? 'step' : 'off');
     const fresh = el('section', { class: 'carte-seance' });
     body.replaceWith(fresh);
     body = fresh;
@@ -192,7 +223,8 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
     }
 
     body.dataset.carte = card.type;
-    body.dataset.element = card.item.id;
+    // Épeler : l'identifiant donnerait le mot à écrire ; la carte est repérée par son rang dans la séance.
+    body.dataset.element = card.type === 'spell' ? String(state.shown) : card.item.id;
     const onAnswer = (correct: boolean): void => {
       if (token !== cardToken || state.answered) return;
       state = answer(state, correct);
@@ -217,6 +249,12 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
       return;
     }
     renderCard(app, body, card, onAnswer, onNext);
+
+    // « Relier » : après « C'est fait », le jeu se joue à l'horizontale.
+    body.addEventListener(match.GAME_LANDSCAPE, () => {
+      if (token !== cardToken || state.answered) return;
+      orient('game');
+    });
 
     // « Passer » : la carte est retirée sans résultat ni remise, le niveau ne change pas.
     body.addEventListener(SKIP_CARD, () => {

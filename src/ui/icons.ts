@@ -19,7 +19,10 @@ export type IconName =
   | 'again'
   | 'truefalse'
   | 'gap'
-  | 'letters';
+  | 'letters'
+  | 'match'
+  | 'memory'
+  | 'rotate';
 
 type Shape = ['path' | 'circle' | 'rect', Record<string, string>];
 
@@ -74,6 +77,35 @@ const ICONS: Record<IconName, { stroke?: number; shapes: Shape[] }> = {
       ['rect', { x: '9.25', y: '5', width: '5.5', height: '7', rx: '1.5' }],
       ['rect', { x: '16', y: '5', width: '5.5', height: '7', rx: '1.5' }],
       line('M3 18.5h4.5M9.75 18.5h4.5M16.5 18.5h4.5'),
+    ],
+  },
+  // Relier : deux colonnes de points, deux traits qui les relient. Paires cachées : deux cartes, l'une retournée.
+  match: {
+    shapes: [
+      circle(4.5, 5, 2),
+      circle(4.5, 12, 2),
+      circle(4.5, 19, 2),
+      circle(19.5, 5, 2),
+      circle(19.5, 12, 2),
+      circle(19.5, 19, 2),
+      line('M6.5 5.5l11 12.5M6.5 12.5l11-7'),
+    ],
+  },
+  memory: {
+    shapes: [
+      ['rect', { x: '2.5', y: '4', width: '8.5', height: '12', rx: '1.8' }],
+      ['rect', { x: '13', y: '8', width: '8.5', height: '12', rx: '1.8' }],
+      circle(6.75, 10, 1.6),
+      line('M15.5 12.5h3.5M15.5 15.5h2.5'),
+    ],
+  },
+  // Un téléphone debout et une flèche courbe qui montre le sens où le tourner.
+  rotate: {
+    shapes: [
+      ['rect', { x: '3.5', y: '7', width: '9', height: '14.5', rx: '2' }],
+      line('M7 18.5h2'),
+      line('M14 3.5a7.5 7.5 0 0 1 6.5 7'),
+      line('M18 9l2.5 2 1.8-2.6'),
     ],
   },
 };

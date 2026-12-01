@@ -62,8 +62,8 @@ describe('constantes', () => {
     expect([MATCH_PAIRS, MEMORY_PAIRS, MATCH_UNLOCK, MEMORY_UNLOCK]).toEqual([5, 4, 12, 8]);
   });
 
-  it('ouverts : les trois cartes notées dont les écrans sont faits, pas encore les jeux', () => {
-    expect(ENABLED_TYPES).toEqual(['truefalse', 'gap', 'spell']);
+  it('ouverts : les trois cartes notées et les deux jeux, dont les écrans sont faits', () => {
+    expect(ENABLED_TYPES).toEqual(['truefalse', 'gap', 'spell', 'match', 'memory']);
   });
 });
 

@@ -36,9 +36,12 @@ export function render(
 
   const slots = target.map((_, i) =>
     button({ class: 'case', attrs: { 'aria-label': T.cards.spellEmpty } }, () => {
-      if (answered || filled[i] === null) return;
+      const t = filled[i];
+      if (answered || t === null) return;
       filled[i] = null;
       draw();
+      // La case vidée devient inactive : le focus va à la tuile rendue.
+      tiles[t].focus({ preventScroll: true });
     }),
   );
   const tiles = card.choices.map((letter, t) =>
@@ -47,6 +50,9 @@ export function render(
       if (answered || free < 0 || filled.includes(t)) return;
       filled[free] = t;
       draw();
+      // La tuile posée disparaît : le focus va à la tuile libre suivante, ou à « Valider » quand le mot est complet.
+      const after = [...tiles.slice(t + 1), ...tiles.slice(0, t)].find((b) => !b.disabled);
+      (filled.includes(null) && after ? after : validate).focus({ preventScroll: true });
     }),
   );
 
@@ -80,8 +86,7 @@ export function render(
       s.textContent = t === null ? '' : card.choices[t].toUpperCase();
       s.disabled = t === null;
       s.classList.toggle('case-remplie', t !== null);
-      if (t === null) s.setAttribute('aria-label', T.cards.spellEmpty);
-      else s.removeAttribute('aria-label');
+      s.setAttribute('aria-label', t === null ? T.cards.spellEmpty : T.cards.spellFilled(card.choices[t]));
     });
     tiles.forEach((b, t) => {
       const used = filled.includes(t);

@@ -1,0 +1,816 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { startApp, type App } from '../../src/ui/app';
+import { emptyProgress, loadProgress, saveProgress, type Progress } from '../../src/core/progress';
+import { planDaily, type Card, type CardType, type SessionPlan } from '../../src/core/session';
+import type { ItemState } from '../../src/core/srs';
+import { allLessons, findItem } from '../../src/content';
+import type { Item } from '../../src/content/types';
+import { fakeVoice, type FakeVoice } from '../helpers/fake-voice';
+import { fakeOrientation, type FakeOrientation } from '../helpers/fake-orientation';
+import { memoryStore, type MemoryStore } from '../helpers/memory-store';
+import { seeded } from '../helpers/rng';
+import { flush, playSessionToEnd } from '../helpers/play';
+import { fr } from '../../src/ui/dom';
+import { T } from '../../src/ui/texts';
+import { hasIntro } from '../../src/ui/cards/intro';
+import { pairsThatFit } from '../../src/ui/cards/match';
+
+const TODAY = '2026-12-01';
+const now = () => new Date(2026, 11, 1, 10, 0, 0);
+
+let root: HTMLElement;
+let voice: FakeVoice;
+let store: MemoryStore;
+let orientation: FakeOrientation;
+
+beforeEach(() => {
+  document.documentElement.className = '';
+  document.body.innerHTML = '<div id="app"></div>';
+  root = document.getElementById('app')!;
+  voice = fakeVoice();
+  store = memoryStore();
+  orientation = fakeOrientation();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+function item(id: string): Item {
+  const found = findItem(id);
+  if (!found) throw new Error(`élément inconnu : ${id}`);
+  return found;
+}
+
+const HELLO = item('t1-l1-hello');
+const GOODBYE = item('t1-l1-goodbye');
+const GOOD_EVENING = item('t1-l1-good-evening');
+const GOOD_NIGHT = item('t1-l1-good-night');
+const FINE = item('t1-l1-fine');
+const THANK_YOU = item('t1-l2-thank-you');
+const SORRY = item('t1-l2-sorry');
+
+const MATCH_GROUP = [HELLO, GOODBYE, GOOD_EVENING, GOOD_NIGHT, FINE];
+const MEMORY_GROUP = [HELLO, GOODBYE, THANK_YOU, SORRY];
+const matchCard = (group: Item[] = MATCH_GROUP): Card => ({ type: 'match', item: group[0], choices: [], group });
+const memoryCard = (group: Item[] = MEMORY_GROUP): Card => ({ type: 'memory', item: group[0], choices: [], group });
+const trueCard = (it: Item): Card => ({ type: 'truefalse', item: it, choices: [it.fr] });
+
+const ALL_SEEN = ['truefalse', 'gap', 'spell', 'match', 'memory'];
+const dueState = (level: ItemState['level']): ItemState => ({ level, due: TODAY, known: false });
+
+function learned(items: Item[], seenIntros: string[] = ALL_SEEN): Progress {
+  const p = emptyProgress();
+  for (const it of items) p.items[it.id] = dueState(3);
+  p.seenIntros = [...seenIntros];
+  return p;
+}
+
+function plan(cards: Card[]): SessionPlan {
+  return { kind: 'daily', scored: true, lessonId: null, cards };
+}
+
+async function start(p?: Progress): Promise<App> {
+  if (p) await saveProgress(store, p);
+  return startApp(root, { voice, store, rng: seeded(1), now, orientation });
+}
+
+async function open(cards: Card[], p: Progress = learned([...MATCH_GROUP, ...MEMORY_GROUP])): Promise<App> {
+  const app = await start(p);
+  orientation.calls.length = 0;
+  app.go({ name: 'session', plan: plan(cards) });
+  await flush();
+  return app;
+}
+
+function buttons(): HTMLButtonElement[] {
+  return [...root.querySelectorAll('button')];
+}
+
+function findButton(text: string): HTMLButtonElement | undefined {
+  return buttons().find((b) => (b.textContent ?? '').trim() === text || b.getAttribute('aria-label') === text);
+}
+
+function button(text: string): HTMLButtonElement {
+  const b = findButton(text);
+  if (!b) throw new Error(`pas de bouton « ${text} » : ${buttons().map((x) => x.textContent).join(' | ')}`);
+  return b;
+}
+
+const onDone = (): boolean => root.querySelector('.ecran.fin') !== null;
+const onHome = (): boolean => root.querySelector('.ecran.accueil') !== null;
+const shownType = (): string | undefined => root.querySelector<HTMLElement>('[data-carte]')?.dataset.carte;
+const band = (): HTMLElement | null => root.querySelector<HTMLElement>('[data-carte] .bandeau');
+const main = (): HTMLElement => root.querySelector<HTMLElement>('main')!;
+
+function setVisibility(state: 'hidden' | 'visible'): void {
+  Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+  document.dispatchEvent(new Event('visibilitychange'));
+}
+
+afterEach(() => {
+  // Rend au document sa visibilité d'origine.
+  delete (document as unknown as Record<string, unknown>).visibilityState;
+});
+
+// ---------- Relier ----------
+
+/** Les mots du jeu Relier, d'un côté, dans l'ordre affiché (de haut en bas). */
+function words(side: 'en' | 'fr'): HTMLButtonElement[] {
+  return [...root.querySelectorAll<HTMLButtonElement>(`.relier .relier-${side}`)];
+}
+const wordText = (b: HTMLButtonElement): string => b.querySelector('.relier-texte')!.textContent ?? '';
+function en(it: Item): HTMLButtonElement {
+  const b = words('en').find((x) => wordText(x) === it.en);
+  if (!b) throw new Error(`pas de mot anglais « ${it.en} »`);
+  return b;
+}
+function frWord(it: Item): HTMLButtonElement {
+  const b = words('fr').find((x) => wordText(x) === fr(it.fr));
+  if (!b) throw new Error(`pas de mot français « ${it.fr} »`);
+  return b;
+}
+const lines = (kind: 'juste' | 'faux' | 'en-cours'): Element[] => [
+  ...root.querySelectorAll(`.relier-traits .relier-${kind}`),
+];
+const pressed = (b: HTMLButtonElement): boolean => b.getAttribute('aria-pressed') === 'true';
+const done = (b: HTMLButtonElement): boolean => b.disabled && b.classList.contains('etat-juste');
+
+async function openMatch(group: Item[] = MATCH_GROUP): Promise<App> {
+  const app = await open([matchCard(group)]);
+  button(T.games.turnDone).click();
+  await flush();
+  return app;
+}
+
+describe('Relier : l’écran « Tourne ton téléphone »', () => {
+  it('un dessin, la phrase, « C’est fait » et « Passer ce jeu » ; rien ne tourne encore', async () => {
+    await open([matchCard()]);
+    expect(shownType()).toBe('match');
+    const step = root.querySelector('.relier-tourne')!;
+    expect(step).not.toBeNull();
+    expect(step.querySelector('svg[data-icone="rotate"]')).not.toBeNull();
+    expect(step.textContent).toContain(T.games.turnTitle);
+    expect(button(T.games.turnDone).classList.contains('bouton-principal')).toBe(true);
+    expect(button(T.games.skip).classList.contains('lien')).toBe(true);
+    expect(root.querySelector('.relier')).toBeNull();
+    expect(orientation.calls).toEqual([]);
+    expect(main().classList.contains('seance-relier')).toBe(false);
+  });
+
+  it('« C’est fait » : l’écran passe à l’horizontale, puis le jeu ; en-tête compact', async () => {
+    await open([matchCard()]);
+    const ok = button(T.games.turnDone);
+    ok.click();
+    ok.click();
+    await flush();
+    expect(orientation.calls).toEqual(['landscape']);
+    expect(root.querySelector('.relier')).not.toBeNull();
+    expect(root.querySelector('.relier-tourne')).toBeNull();
+    expect(main().classList.contains('seance-relier')).toBe(true);
+    // La croix et la barre restent sur une seule rangée.
+    expect(root.querySelector('.seance-haut .fermer')).not.toBeNull();
+    expect(root.querySelector('.seance-haut .barre')).not.toBeNull();
+  });
+
+  it('la présentation « Nouveau jeu » vient d’abord, la première fois', async () => {
+    await open([matchCard()], learned(MATCH_GROUP, ['truefalse']));
+    expect(root.querySelector<HTMLElement>('[data-intro]')!.dataset.intro).toBe('match');
+    button(T.intro.ok).click();
+    await flush();
+    expect(root.querySelector('.relier-tourne')).not.toBeNull();
+    expect((await loadProgress(store)).seenIntros).toContain('match');
+    expect(orientation.calls).toEqual([]);
+  });
+});
+
+describe('Relier : le jeu', () => {
+  it('anglais à gauche, français à droite, chacun avec un point, dans le désordre', async () => {
+    await openMatch();
+    expect(words('en').map(wordText).sort()).toEqual(MATCH_GROUP.map((i) => i.en).sort());
+    expect(words('fr').map(wordText).sort()).toEqual(MATCH_GROUP.map((i) => fr(i.fr)).sort());
+    for (const b of [...words('en'), ...words('fr')]) {
+      expect(b.querySelector('.relier-point')).not.toBeNull();
+      expect(b.disabled).toBe(false);
+    }
+    // Le point anglais au bord intérieur (après le mot), le point français avant le mot.
+    expect(words('en')[0].lastElementChild!.classList.contains('relier-point')).toBe(true);
+    expect(words('fr')[0].firstElementChild!.classList.contains('relier-point')).toBe(true);
+    expect(words('en')[0].getAttribute('lang')).toBe('en');
+    expect(words('fr')[0].getAttribute('lang')).toBe('fr');
+    // Jamais toutes les paires déjà en face l'une de l'autre.
+    const enOrder = words('en').map(wordText);
+    const frOrder = words('fr').map(wordText);
+    expect(enOrder.every((e, i) => fr(MATCH_GROUP.find((x) => x.en === e)!.fr) === frOrder[i])).toBe(false);
+    expect(root.querySelector('.relier svg.relier-traits')).not.toBeNull();
+    expect(button(T.games.skip)).toBeDefined();
+  });
+
+  it('jamais aligné, quelle que soit la graine', async () => {
+    await saveProgress(store, learned(MATCH_GROUP));
+    for (let s = 1; s <= 12; s++) {
+      document.body.innerHTML = '<div id="app"></div>';
+      root = document.getElementById('app')!;
+      const app = await startApp(root, { voice, store, rng: seeded(s), now, orientation });
+      app.go({ name: 'session', plan: plan([matchCard()]) });
+      button(T.games.turnDone).click();
+      const frOrder = words('fr').map(wordText);
+      const aligned = words('en').every((b, i) => fr(MATCH_GROUP.find((x) => x.en === wordText(b))!.fr) === frOrder[i]);
+      expect(aligned, `graine ${s}`).toBe(false);
+    }
+  });
+
+  it('toucher un mot anglais le fait entendre et le choisit ; le retoucher le lâche', async () => {
+    await openMatch();
+    const hello = en(HELLO);
+    hello.click();
+    expect(pressed(hello)).toBe(true);
+    expect(voice.spoken()).toEqual(['Hello']);
+    hello.click();
+    expect(pressed(hello)).toBe(false);
+    expect(voice.spoken()).toEqual(['Hello', 'Hello']);
+  });
+
+  it('toucher un autre mot du même côté déplace le choix ; un mot français ne parle pas', async () => {
+    await openMatch();
+    frWord(HELLO).click();
+    expect(pressed(frWord(HELLO))).toBe(true);
+    frWord(GOODBYE).click();
+    expect(pressed(frWord(HELLO))).toBe(false);
+    expect(pressed(frWord(GOODBYE))).toBe(true);
+    expect(voice.spoken()).toEqual([]);
+  });
+
+  it('appui puis appui, bonne paire : le trait reste, les deux mots inactifs avec une coche', async () => {
+    await openMatch();
+    en(HELLO).click();
+    frWord(HELLO).click();
+    expect(lines('juste')).toHaveLength(1);
+    expect(done(en(HELLO))).toBe(true);
+    expect(done(frWord(HELLO))).toBe(true);
+    expect(en(HELLO).querySelector('svg[data-icone="check"]')).not.toBeNull();
+    expect(frWord(HELLO).querySelector('svg[data-icone="check"]')).not.toBeNull();
+    expect(pressed(en(HELLO))).toBe(false);
+    expect(band()).toBeNull();
+  });
+
+  it('le français d’abord, puis l’anglais : marche aussi', async () => {
+    await openMatch();
+    frWord(GOODBYE).click();
+    en(GOODBYE).click();
+    expect(done(en(GOODBYE))).toBe(true);
+    expect(voice.spoken()).toEqual(['Goodbye']);
+  });
+
+  it('mauvaise paire : le trait ambre s’efface en 400 ms, les mots redeviennent normaux, aucun message', async () => {
+    await openMatch();
+    vi.useFakeTimers();
+    en(HELLO).click();
+    frWord(GOODBYE).click();
+    expect(lines('faux')).toHaveLength(1);
+    expect(pressed(en(HELLO))).toBe(false);
+    expect(pressed(frWord(GOODBYE))).toBe(false);
+    expect(en(HELLO).disabled).toBe(false);
+    expect(frWord(GOODBYE).disabled).toBe(false);
+    expect(en(HELLO).classList.contains('etat-faux')).toBe(false);
+    expect(root.querySelector('[data-carte] .retour')!.textContent).toBe('');
+    await vi.advanceTimersByTimeAsync(399);
+    expect(lines('faux')).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(lines('faux')).toHaveLength(0);
+    expect(voice.spoken()).toEqual(['Hello']);
+  });
+
+  it('un mot déjà relié ne réagit plus', async () => {
+    await openMatch();
+    en(HELLO).click();
+    frWord(HELLO).click();
+    en(HELLO).click();
+    frWord(HELLO).click();
+    expect(lines('juste')).toHaveLength(1);
+    expect(root.querySelectorAll('.relier [aria-pressed="true"]')).toHaveLength(0);
+  });
+
+  it('toutes les paires : bravo, « Suivant », puis la fin ; aucun niveau ne change', async () => {
+    const p = learned(MATCH_GROUP);
+    await open([matchCard()], p);
+    button(T.games.turnDone).click();
+    for (const it of MATCH_GROUP) {
+      en(it).click();
+      frWord(it).click();
+    }
+    expect(lines('juste')).toHaveLength(5);
+    expect(band()!.classList.contains('etat-juste')).toBe(true);
+    expect(band()!.textContent).toContain(T.games.matchDone);
+    expect(findButton(T.games.skip)).toBeUndefined();
+    const next = button(T.cards.next);
+    expect(document.activeElement).toBe(next);
+    expect(orientation.calls).toEqual(['landscape']);
+    next.click();
+    next.click();
+    await flush();
+    expect(onDone()).toBe(true);
+    expect(orientation.calls).toEqual(['landscape', 'portrait']);
+    const saved = await loadProgress(store);
+    for (const it of MATCH_GROUP) expect(saved.items[it.id]).toEqual(p.items[it.id]);
+    expect(saved.lastDailyDone).toBe(TODAY);
+  });
+});
+
+describe('Relier : tracer du doigt', () => {
+  type Box = { left: number; top: number; width: number; height: number };
+  let boxes: Map<Element, Box>;
+
+  /** Positions des points et du calque : le reste du document n'a pas de taille (happy-dom). */
+  function layout(): void {
+    boxes = new Map();
+    const svg = root.querySelector('.relier-traits')!;
+    boxes.set(svg, { left: 10, top: 20, width: 600, height: 300 });
+    words('en').forEach((b, i) => boxes.set(b.querySelector('.relier-point')!, { left: 200, top: 30 + i * 60, width: 20, height: 20 }));
+    words('fr').forEach((b, i) => boxes.set(b.querySelector('.relier-point')!, { left: 400, top: 30 + i * 60, width: 20, height: 20 }));
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const b = boxes.get(this) ?? { left: 0, top: 0, width: 0, height: 0 };
+      return {
+        ...b,
+        x: b.left,
+        y: b.top,
+        right: b.left + b.width,
+        bottom: b.top + b.height,
+        toJSON: () => b,
+      } as DOMRect;
+    });
+  }
+
+  function pointer(type: string, target: Element, x: number, y: number): void {
+    target.dispatchEvent(
+      new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, clientX: x, clientY: y, button: 0 }),
+    );
+  }
+
+  function releaseOver(target: Element | null): void {
+    vi.spyOn(document, 'elementFromPoint').mockReturnValue(target);
+  }
+
+  const coords = (l: Element): number[] => ['x1', 'y1', 'x2', 'y2'].map((a) => Number(l.getAttribute(a)));
+
+  it('le trait part du point, suit le doigt, et reste sur la bonne traduction', async () => {
+    await openMatch();
+    layout();
+    const start = en(HELLO);
+    const row = words('en').indexOf(start);
+    const board = root.querySelector('.relier')!;
+    pointer('pointerdown', start.querySelector('.relier-point')!, 205, 35 + row * 60);
+    pointer('pointermove', board, 300, 100);
+    const drawing = lines('en-cours');
+    expect(drawing).toHaveLength(1);
+    // Centre du point anglais, relatif au calque, jusqu'au doigt.
+    expect(coords(drawing[0])).toEqual([200, 20 + row * 60, 290, 80]);
+    expect(voice.spoken()).toEqual(['Hello']);
+    const target = frWord(HELLO);
+    releaseOver(target.querySelector('.relier-texte'));
+    pointer('pointerup', board, 450, 50);
+    // Le clic qui suit le tracé ne choisit rien.
+    start.click();
+    expect(lines('en-cours')).toHaveLength(0);
+    expect(lines('juste')).toHaveLength(1);
+    expect(done(start)).toBe(true);
+    expect(done(target)).toBe(true);
+    const fRow = words('fr').indexOf(target);
+    expect(coords(lines('juste')[0])).toEqual([200, 20 + row * 60, 400, 20 + fRow * 60]);
+    expect(root.querySelectorAll('.relier [aria-pressed="true"]')).toHaveLength(0);
+  });
+
+  it('lâché sur une mauvaise traduction : le trait s’efface ; lâché ailleurs : rien', async () => {
+    await openMatch();
+    vi.useFakeTimers();
+    layout();
+    const board = root.querySelector('.relier')!;
+    pointer('pointerdown', frWord(GOODBYE), 410, 40);
+    pointer('pointermove', board, 300, 200);
+    releaseOver(en(HELLO));
+    pointer('pointerup', board, 210, 40);
+    expect(lines('faux')).toHaveLength(1);
+    expect(lines('en-cours')).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(lines('faux')).toHaveLength(0);
+    // Lâché dans le vide, ou sur un mot du même côté.
+    pointer('pointerdown', en(FINE), 210, 40);
+    pointer('pointermove', board, 300, 200);
+    releaseOver(board);
+    pointer('pointerup', board, 300, 200);
+    pointer('pointerdown', en(FINE), 210, 40);
+    pointer('pointermove', board, 300, 200);
+    releaseOver(en(GOODBYE));
+    pointer('pointerup', board, 210, 100);
+    expect(root.querySelectorAll('.relier-traits line')).toHaveLength(0);
+    expect(words('en').some((b) => b.disabled)).toBe(false);
+  });
+
+  it('un tout petit mouvement reste un appui (le clic choisit le mot)', async () => {
+    await openMatch();
+    layout();
+    const hello = en(HELLO);
+    pointer('pointerdown', hello, 205, 35);
+    pointer('pointermove', hello, 207, 36);
+    pointer('pointerup', hello, 207, 36);
+    hello.click();
+    expect(lines('en-cours')).toHaveLength(0);
+    expect(pressed(hello)).toBe(true);
+  });
+
+  it('les traits trouvés suivent leurs points quand l’écran change de taille', async () => {
+    await openMatch();
+    layout();
+    en(HELLO).click();
+    frWord(HELLO).click();
+    const l = lines('juste')[0];
+    const before = coords(l);
+    for (const [el, b] of boxes) if (el.classList.contains('relier-point')) b.top += 15;
+    window.dispatchEvent(new Event('resize'));
+    expect(coords(l)).toEqual([before[0], before[1] + 15, before[2], before[3] + 15]);
+  });
+});
+
+describe('Relier : la place', () => {
+  it('pairsThatFit : moins de paires si ça déborde, jamais moins de 3, jamais plus que le groupe', () => {
+    expect(pairsThatFit(5, 5, 0, 54)).toBe(5);
+    expect(pairsThatFit(5, 5, 1, 54)).toBe(4);
+    expect(pairsThatFit(5, 5, 54, 54)).toBe(4);
+    expect(pairsThatFit(5, 5, 55, 54)).toBe(3);
+    expect(pairsThatFit(5, 5, 500, 54)).toBe(3);
+    expect(pairsThatFit(4, 5, -54, 54)).toBe(5);
+    expect(pairsThatFit(4, 5, -500, 54)).toBe(5);
+    expect(pairsThatFit(4, 5, -53, 54)).toBe(4);
+    // Taille inconnue (rien n'est encore dessiné) : on ne change rien.
+    expect(pairsThatFit(5, 5, 300, 0)).toBe(5);
+  });
+
+  it('écran trop bas : seulement les 4 premières paires, et le jeu finit avec elles', async () => {
+    await open([matchCard()]);
+    // Écran de 360 px de haut ; chaque rangée fait 48 px, tous les 54 px ; « Passer ce jeu » (56 px) vient juste
+    // sous la dernière rangée : avec 5 paires il finit 16 px trop bas, avec 4 il reste 38 px.
+    const height = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+    Object.defineProperty(window, 'innerHeight', { value: 360, configurable: true });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const b = { left: 0, top: 0, width: 0, height: 0 };
+      const rows = root.querySelectorAll('.relier .relier-en').length;
+      if (this.classList.contains('relier-en')) {
+        const i = [...root.querySelectorAll('.relier .relier-en')].indexOf(this);
+        Object.assign(b, { top: 50 + i * 54, height: 48, width: 200 });
+      } else if (this.classList.contains('passer')) {
+        Object.assign(b, { top: 50 + rows * 54, height: 56, width: 100 });
+      }
+      return { ...b, x: b.left, y: b.top, right: b.left + b.width, bottom: b.top + b.height, toJSON: () => b } as DOMRect;
+    });
+    try {
+      button(T.games.turnDone).click();
+    } finally {
+      if (height) Object.defineProperty(window, 'innerHeight', height);
+      else delete (window as unknown as Record<string, unknown>).innerHeight;
+    }
+    expect(words('en')).toHaveLength(4);
+    expect(words('fr')).toHaveLength(4);
+    const shown = MATCH_GROUP.slice(0, 4);
+    expect(words('en').map(wordText).sort()).toEqual(shown.map((i) => i.en).sort());
+    for (const it of shown) {
+      en(it).click();
+      frWord(it).click();
+    }
+    expect(band()!.textContent).toContain(T.games.matchDone);
+  });
+});
+
+describe('Relier : retour à la verticale par chaque chemin', () => {
+  it('« Suivant » vers une autre carte : verticale dès que le jeu n’est plus affiché', async () => {
+    await open([matchCard(), trueCard(GOODBYE)]);
+    button(T.games.turnDone).click();
+    for (const it of MATCH_GROUP) {
+      en(it).click();
+      frWord(it).click();
+    }
+    button(T.cards.next).click();
+    await flush();
+    expect(shownType()).toBe('truefalse');
+    expect(orientation.calls).toEqual(['landscape', 'portrait']);
+    expect(main().classList.contains('seance-relier')).toBe(false);
+  });
+
+  it('« Passer ce jeu » pendant le jeu : verticale, la séance se termine, le jeu compte comme fait', async () => {
+    const p = learned(MATCH_GROUP);
+    await open([matchCard()], p);
+    button(T.games.turnDone).click();
+    en(HELLO).click();
+    frWord(GOODBYE).click();
+    const skip = button(T.games.skip);
+    skip.click();
+    skip.click();
+    await flush();
+    expect(onDone()).toBe(true);
+    expect(orientation.calls).toEqual(['landscape', 'portrait']);
+    const saved = await loadProgress(store);
+    for (const it of MATCH_GROUP) expect(saved.items[it.id]).toEqual(p.items[it.id]);
+  });
+
+  it('« Passer ce jeu » sur l’écran « Tourne » : rien ne tourne, verticale assurée', async () => {
+    await open([matchCard()]);
+    button(T.games.skip).click();
+    await flush();
+    expect(onDone()).toBe(true);
+    expect(orientation.calls).toEqual(['portrait']);
+  });
+
+  it('la croix pendant le jeu : verticale, retour à l’accueil', async () => {
+    await open([matchCard()]);
+    button(T.games.turnDone).click();
+    button(T.session.close).click();
+    await flush();
+    expect(onHome()).toBe(true);
+    expect(orientation.calls).toEqual(['landscape', 'portrait']);
+  });
+
+  it('le retour du téléphone pendant le jeu : verticale, retour à l’accueil', async () => {
+    const app = await open([matchCard()]);
+    button(T.games.turnDone).click();
+    app.back();
+    await flush();
+    expect(onHome()).toBe(true);
+    expect(orientation.calls).toEqual(['landscape', 'portrait']);
+  });
+
+  it('la croix sur l’écran « Tourne » : verticale assurée', async () => {
+    await open([matchCard()]);
+    button(T.session.close).click();
+    await flush();
+    expect(orientation.calls).toEqual(['portrait']);
+  });
+
+  it('mise en arrière-plan pendant le jeu : verticale ; au retour, de nouveau l’horizontale et le même jeu', async () => {
+    await open([matchCard()]);
+    button(T.games.turnDone).click();
+    en(HELLO).click();
+    frWord(HELLO).click();
+    setVisibility('hidden');
+    expect(orientation.calls).toEqual(['landscape', 'portrait']);
+    setVisibility('visible');
+    expect(orientation.calls).toEqual(['landscape', 'portrait', 'landscape']);
+    expect(done(en(HELLO))).toBe(true);
+    expect(main().classList.contains('seance-relier')).toBe(true);
+  });
+
+  it('arrière-plan sur l’écran « Tourne » ou sur une autre carte : on ne touche pas au sens', async () => {
+    await open([trueCard(GOODBYE), matchCard()]);
+    setVisibility('hidden');
+    setVisibility('visible');
+    button(T.cards.saysTrue).click();
+    button(T.cards.next).click();
+    await flush();
+    setVisibility('hidden');
+    setVisibility('visible');
+    expect(orientation.calls).toEqual([]);
+  });
+
+  it('au démarrage, l’appli se met à la verticale, une fois', async () => {
+    await start();
+    expect(orientation.calls).toEqual(['portrait']);
+  });
+});
+
+// ---------- Paires cachées ----------
+
+const cards = (): HTMLButtonElement[] => [...root.querySelectorAll<HTMLButtonElement>('.memoire .memoire-carte')];
+const faceUp = (b: HTMLButtonElement): boolean => b.classList.contains('retournee');
+const faceText = (b: HTMLButtonElement): string => b.querySelector('.memoire-mot')?.textContent ?? '';
+
+/** L'élément d'une carte retournée, et son côté. */
+function faceOf(b: HTMLButtonElement): { it: Item; side: 'en' | 'fr' } {
+  const text = faceText(b);
+  const side = b.classList.contains('memoire-en') ? 'en' : 'fr';
+  const it = MEMORY_GROUP.find((x) => (side === 'en' ? x.en : fr(x.fr)) === text)!;
+  return { it, side };
+}
+
+/** Retourne la carte i et, si elle n'est pas trouvée par une paire, attend qu'elle se retourne. */
+async function peek(i: number, j: number): Promise<void> {
+  cards()[i].click();
+  cards()[j].click();
+  await vi.advanceTimersByTimeAsync(1_200);
+}
+
+/** Où se trouve chaque carte : on les retourne deux par deux. */
+async function mapCards(): Promise<{ it: Item; side: 'en' | 'fr' }[]> {
+  const out: { it: Item; side: 'en' | 'fr' }[] = [];
+  for (let i = 0; i < 8; i += 2) {
+    cards()[i].click();
+    cards()[i + 1].click();
+    out.push(faceOf(cards()[i]), faceOf(cards()[i + 1]));
+    await vi.advanceTimersByTimeAsync(1_200);
+  }
+  return out;
+}
+
+type Faces = { it: Item; side: 'en' | 'fr' }[];
+
+/** Le rang de la carte de cet élément, de ce côté. */
+const at = (faces: Faces, it: Item, side: 'en' | 'fr'): number =>
+  faces.findIndex((f) => f.it.id === it.id && f.side === side);
+
+/** Deux paires pas encore trouvées (le relevé des cartes a pu en trouver une par hasard). */
+function hiddenPairs(faces: Faces): [Item, Item] {
+  const hidden = MEMORY_GROUP.filter((it) => !cards()[at(faces, it, 'en')].disabled);
+  expect(hidden.length).toBeGreaterThanOrEqual(2);
+  return [hidden[0], hidden[1]];
+}
+
+describe('Paires cachées', () => {
+  it('huit cartes cachées, rien d’écrit dessus, et « Passer ce jeu »', async () => {
+    await open([memoryCard()]);
+    expect(shownType()).toBe('memory');
+    expect(cards()).toHaveLength(8);
+    for (const c of cards()) {
+      expect(faceUp(c)).toBe(false);
+      expect(c.getAttribute('aria-label')).toBe(T.games.hidden);
+      expect(c.textContent).toBe('');
+    }
+    expect(root.querySelector('[data-carte] .surtitre')!.textContent).toBe(T.cards.titles.memory);
+    expect(button(T.games.skip).classList.contains('lien')).toBe(true);
+    expect(orientation.calls).toEqual([]);
+  });
+
+  it('un appui retourne la carte ; l’anglais est dit, le français non ; anglais et français se distinguent', async () => {
+    await open([memoryCard()]);
+    vi.useFakeTimers();
+    const faces = await mapCards();
+    const [x, y] = hiddenPairs(faces);
+    const e = at(faces, x, 'en');
+    const f = at(faces, y, 'fr');
+    voice.calls.length = 0;
+    cards()[e].click();
+    expect(faceUp(cards()[e])).toBe(true);
+    expect(cards()[e].getAttribute('aria-label')).toBeNull();
+    expect(faceText(cards()[e])).toBe(faces[e].it.en);
+    expect(cards()[e].querySelector('.memoire-langue')!.textContent).toBe(T.games.tagEn);
+    expect(cards()[e].querySelector('.memoire-mot')!.getAttribute('lang')).toBe('en');
+    expect(voice.spoken()).toEqual([faces[e].it.en]);
+    cards()[f].click();
+    expect(cards()[f].classList.contains('memoire-fr')).toBe(true);
+    expect(cards()[f].querySelector('.memoire-langue')!.textContent).toBe(T.games.tagFr);
+    expect(voice.spoken()).toEqual([faces[e].it.en]);
+  });
+
+  it('deux cartes qui vont ensemble restent visibles, en vert ; sinon elles se retournent après 1,2 s', async () => {
+    await open([memoryCard()]);
+    vi.useFakeTimers();
+    const faces = await mapCards();
+    const [x, y] = hiddenPairs(faces);
+    const a = at(faces, x, 'en');
+    const b = at(faces, x, 'fr');
+    const c = at(faces, y, 'fr');
+    const mapped = cards().filter((k) => k.disabled).length;
+    // Une paire fausse : visible, puis cachée à 1,2 s.
+    cards()[a].click();
+    cards()[c].click();
+    expect(faceUp(cards()[a]) && faceUp(cards()[c])).toBe(true);
+    expect(root.querySelector('[data-carte] .retour')!.textContent).toBe('');
+    await vi.advanceTimersByTimeAsync(1_199);
+    expect(faceUp(cards()[a])).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(faceUp(cards()[a]) || faceUp(cards()[c])).toBe(false);
+    // La bonne paire reste, en vert, inactive.
+    cards()[a].click();
+    cards()[b].click();
+    await vi.advanceTimersByTimeAsync(2_000);
+    for (const i of [a, b]) {
+      expect(faceUp(cards()[i])).toBe(true);
+      expect(cards()[i].classList.contains('etat-juste')).toBe(true);
+      expect(cards()[i].disabled).toBe(true);
+    }
+    expect(cards().filter((k) => k.disabled).length).toBe(mapped + 2);
+  });
+
+  it('pendant l’attente, un troisième appui ne fait rien ; une carte visible ne se retourne pas', async () => {
+    await open([memoryCard()]);
+    vi.useFakeTimers();
+    const faces = await mapCards();
+    const [x, y] = hiddenPairs(faces);
+    const a = at(faces, x, 'en');
+    const c = at(faces, y, 'fr');
+    const d = at(faces, y, 'en');
+    cards()[a].click();
+    cards()[a].click();
+    expect(faceUp(cards()[a])).toBe(true);
+    cards()[c].click();
+    voice.calls.length = 0;
+    cards()[d].click();
+    expect(faceUp(cards()[d])).toBe(false);
+    expect(voice.spoken()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1_200);
+    cards()[d].click();
+    expect(faceUp(cards()[d])).toBe(true);
+  });
+
+  it('toutes les paires : bravo et « Suivant » ; aucun niveau ne change ; la fin', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const p = learned(MEMORY_GROUP);
+    await open([memoryCard()], p);
+    const faces = await mapCards();
+    for (const it of MEMORY_GROUP) {
+      const i = faces.findIndex((x) => x.it.id === it.id && x.side === 'en');
+      const j = faces.findIndex((x) => x.it.id === it.id && x.side === 'fr');
+      if (cards()[i].disabled) continue;
+      cards()[i].click();
+      cards()[j].click();
+    }
+    expect(band()!.textContent).toContain(T.games.memoryDone);
+    expect(findButton(T.games.skip)).toBeUndefined();
+    button(T.cards.next).click();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(onDone()).toBe(true);
+    const saved = await loadProgress(store);
+    for (const it of MEMORY_GROUP) expect(saved.items[it.id]).toEqual(p.items[it.id]);
+    expect(orientation.calls).toEqual([]);
+  });
+
+  it('« Passer ce jeu » : la séance se termine, rien ne change', async () => {
+    const p = learned(MEMORY_GROUP);
+    await open([memoryCard()], p);
+    cards()[0].click();
+    button(T.games.skip).click();
+    await flush();
+    expect(onDone()).toBe(true);
+    const saved = await loadProgress(store);
+    for (const it of MEMORY_GROUP) expect(saved.items[it.id]).toEqual(p.items[it.id]);
+  });
+
+  it('une carte quittée ne se retourne plus en arrière-plan', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await open([memoryCard()]);
+    await peek(0, 1);
+    cards()[2].click();
+    cards()[3].click();
+    button(T.session.close).click();
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(onHome()).toBe(true);
+  });
+
+  it('la présentation « Nouveau jeu » vient d’abord, la première fois', async () => {
+    await open([memoryCard()], learned(MEMORY_GROUP, []));
+    expect(root.querySelector<HTMLElement>('[data-intro]')!.dataset.intro).toBe('memory');
+    button(T.intro.ok).click();
+    await flush();
+    expect(cards()).toHaveLength(8);
+  });
+});
+
+describe('présentations des deux jeux', () => {
+  it.each(['match', 'memory'])('%s a son écran « Nouveau jeu » : un nom, une phrase, un dessin', async (type) => {
+    expect(hasIntro(type)).toBe(true);
+    const game = T.intro.games[type as 'match' | 'memory'];
+    expect(game.name.length).toBeGreaterThan(0);
+    expect(game.text.split(/[.!?]/).filter((s) => s.trim() !== '').length).toBe(1);
+    const card = type === 'match' ? matchCard() : memoryCard();
+    await open([card], learned([...MATCH_GROUP, ...MEMORY_GROUP], []));
+    expect(root.querySelector('[data-intro] .intro-dessin svg')).not.toBeNull();
+  });
+});
+
+describe('séance du jour jusqu’au bout, jeux compris', () => {
+  /** Une progression de 14 mots appris (relier et paires ouverts), le rang du jour donné. */
+  function progressWith(days: number): Progress {
+    const words = allLessons()
+      .flatMap((l) => l.items)
+      .filter((i) => i.kind === 'word' && i.en.length <= 16 && i.fr.length <= 16)
+      .slice(0, 14);
+    const p = emptyProgress();
+    p.settings.speakCards = false;
+    for (const w of words) p.items[w.id] = dueState(3);
+    p.daysVisited = ['2026-11-01', '2026-11-02', '2026-11-03'].slice(0, days);
+    return p;
+  }
+
+  it.each([
+    ['match', 0],
+    ['memory', 1],
+  ] as const)('le jeu du jour (%s) se joue jusqu’à la fin, présentations comprises, sans changer de niveau', async (type, days) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    voice.listening = false;
+    const p = progressWith(days);
+    const app = await start(p);
+    const daily = planDaily(app.progress, TODAY, seeded(3));
+    const game = daily.cards.at(-1)!;
+    expect(game.type).toBe(type as CardType);
+    app.go({ name: 'session', plan: daily });
+    await flush();
+    await playSessionToEnd(root);
+    expect(onDone()).toBe(true);
+    const saved = await loadProgress(store);
+    expect(saved.seenIntros).toContain(type);
+    expect(saved.lastDailyDone).toBe(TODAY);
+    // Les mots du jeu ne bougent que par leurs cartes notées, jamais par le jeu.
+    const scored = new Set(daily.cards.filter((c) => c !== game).map((c) => c.item.id));
+    for (const it of game.group!) {
+      if (!scored.has(it.id)) expect(saved.items[it.id]).toEqual(p.items[it.id]);
+    }
+    expect(orientation.last()).toBe('portrait');
+  });
+});

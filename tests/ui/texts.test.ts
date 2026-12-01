@@ -40,6 +40,16 @@ describe('textes', () => {
     expect(T.home.hello).toBe('Bonjour !');
   });
 
+  it('entre guillemets français, des espaces insécables (le guillemet ne passe jamais seul à la ligne)', () => {
+    const bad = texts
+      .filter(([, s]) => /«(?! )|(?<! )»/.test(s))
+      .map(([p, s]) => `${p} : ${s}`);
+    expect(bad).toEqual([]);
+    expect(T.intro.games.truefalse.text).toContain('« Vrai »');
+    expect(T.intro.games.truefalse.text).toContain('« Faux »');
+    expect(T.words.listenTo('Hello')).toBe('Écouter « Hello »');
+  });
+
   it('fr() colle « ? », « ! », « : » et « ; » au mot précédent par une espace insécable', () => {
     expect(fr('Comment ça va ?')).toBe('Comment ça va ?');
     expect(fr('Oui ! Non : peut-être ; bien')).toBe('Oui ! Non : peut-être ; bien');

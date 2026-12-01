@@ -217,6 +217,8 @@ describe('mot manquant', () => {
     expect(body().querySelector('.surtitre')!.textContent).toBe(T.cards.titles.gap);
     const phrase = body().querySelector<HTMLElement>('.phrase-trou')!;
     expect(phrase.querySelector('.trou')).not.toBeNull();
+    // L'étiquette du trou est en français, dans une phrase anglaise.
+    expect(phrase.querySelector('.trou')!.getAttribute('lang')).toBe('fr');
     expect(phrase.textContent).not.toContain('_');
     const words = tokens(I_AM_FINE).map((t, i) => (i === c.gapIndex ? t.replace(answer, '') : t));
     expect(phrase.textContent!.replace(/\s+/g, ' ').trim()).toBe(words.join(' ').replace(/\s+/g, ' ').trim());
@@ -365,6 +367,46 @@ describe('épeler', () => {
     expect(band()!.classList.contains('etat-faux')).toBe(true);
     expect(band()!.querySelector('.reponse-en')!.textContent).toBe(GOOD_NIGHT.en);
     expect(voice.spoken()).toContain(GOOD_NIGHT.en);
+  });
+
+  it('la page ne porte jamais le mot attendu : la carte est repérée par son rang dans la séance', async () => {
+    await open([trueCard(HELLO), spell(GOOD_NIGHT)], learned([HELLO, GOOD_NIGHT], 4));
+    expect(body().dataset.element).toBe(HELLO.id);
+    choice(T.cards.saysTrue).click();
+    button(T.cards.next).click();
+    await flush();
+    expect(shownType()).toBe('spell');
+    expect(body().dataset.element).toBe('2');
+    expect(body().outerHTML.toLowerCase()).not.toContain('good');
+    expect(body().outerHTML.toLowerCase()).not.toContain('night');
+  });
+
+  it('une case remplie dit sa lettre et qu’un appui la rend', async () => {
+    await open([spell(GOOD_NIGHT)], learned([GOOD_NIGHT], 4));
+    tile('g').click();
+    expect(slots()[0].getAttribute('aria-label')).toBe(T.cards.spellFilled('g'));
+    expect(T.cards.spellFilled('g')).toContain('G');
+    expect(slots()[1].getAttribute('aria-label')).toBe(T.cards.spellEmpty);
+    slots()[0].click();
+    expect(slots()[0].getAttribute('aria-label')).toBe(T.cards.spellEmpty);
+  });
+
+  it('après une lettre posée, le focus va à la tuile suivante, puis à « Valider » ; une lettre rendue garde le focus sur sa tuile', async () => {
+    await open([spell(GOOD_NIGHT)], learned([GOOD_NIGHT], 4));
+    const target = spellTarget(GOOD_NIGHT);
+    const first = tile(target[0]);
+    first.click();
+    const active = document.activeElement as HTMLButtonElement;
+    expect(tiles()).toContain(active);
+    expect(active.disabled).toBe(false);
+    // La tuile suivante dans l'ordre (en revenant au début au besoin), encore libre.
+    const free = tiles().filter((t) => !t.disabled);
+    const after = tiles().slice(tiles().indexOf(first) + 1).find((t) => !t.disabled) ?? free[0];
+    expect(active).toBe(after);
+    slots()[0].click();
+    expect(document.activeElement).toBe(first);
+    spellWord(target);
+    expect(document.activeElement).toBe(button(T.cards.validate));
   });
 });
 

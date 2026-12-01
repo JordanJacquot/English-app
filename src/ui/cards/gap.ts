@@ -33,7 +33,8 @@ export function render(
   let answered = false;
 
   // La phrase, le mot attendu remplacé par une case vide soulignée (sa ponctuation reste autour).
-  const slot = el('span', { class: 'trou', attrs: { role: 'img', 'aria-label': T.cards.gapBlank } });
+  // Son étiquette est en français, au milieu d'une phrase anglaise.
+  const slot = el('span', { class: 'trou', attrs: { role: 'img', 'aria-label': T.cards.gapBlank, lang: 'fr' } });
   const phrase = el('p', { class: 'vedette vedette-fr phrase-trou', attrs: { lang: 'en' } });
   tokens(item).forEach((word, i) => {
     if (i > 0) phrase.append(' ');
