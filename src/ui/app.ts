@@ -9,6 +9,7 @@ import { button, el } from './dom';
 import { T } from './texts';
 import * as done from './screens/done';
 import * as home from './screens/home';
+import * as more from './screens/more';
 import * as session from './screens/session';
 import * as settings from './screens/settings';
 
@@ -59,7 +60,7 @@ const SCREENS: { [N in ScreenName]: RenderScreen<N> } = {
   home: home.render,
   session: session.render,
   done: done.render,
-  more: renderSoon,
+  more: more.render,
   words: renderSoon,
   settings: settings.render,
 };

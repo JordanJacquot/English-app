@@ -43,6 +43,10 @@
     .phrase-ordre, .banque, .mot   carte à remettre dans l'ordre : la phrase, les mots à placer, un mot
     .micro              gros bouton rond du micro
 
+  Aller plus loin (écran .plus) :
+    .theme, .lecons, .lecon   un thème (avec .carte), sa liste de leçons, une leçon ; .lecon-faite,
+                        .lecon-en-cours, .lecon-a-venir selon l'état ; .lecon-titre, .lecon-etat, .coche
+
   Fin de séance (écran .fin) :
     .nouveautes, .nouveaute, .nouveaute-textes, .nouveaute-en   la liste de ce qu'elle a découvert
 */
@@ -547,4 +551,59 @@ p {
 
 .nouveaute-en {
   font-weight: 700;
+}
+
+/* Aller plus loin (écran .plus) */
+
+.lecons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lecon {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-2);
+  padding: var(--espace-3);
+  border: 1px solid var(--bord);
+  border-radius: var(--rayon-petit);
+  scroll-margin: var(--espace-4);
+}
+
+.lecon-titre {
+  font-weight: 700;
+}
+
+.lecon-etat {
+  font-size: 0.9rem;
+  color: var(--texte-doux);
+}
+
+.coche {
+  margin-right: var(--espace-2);
+  color: var(--juste);
+  font-weight: 700;
+}
+
+.lecon-faite .lecon-etat {
+  color: var(--juste);
+}
+
+.lecon-en-cours {
+  border: 3px solid var(--accent);
+  background: var(--fond);
+}
+
+.lecon-a-venir {
+  background: transparent;
+  border-style: dashed;
+  color: var(--texte-doux);
+}
+
+.lecon-a-venir .lecon-titre {
+  font-weight: 400;
 }

@@ -49,6 +49,22 @@ export const T = {
     installVoice: 'Installer la voix anglaise',
   },
 
+  more: {
+    title: 'Aller plus loin',
+    /** « 1 leçon sur 5 » : combien de leçons du thème sont faites. */
+    count: (done: number, total: number): string => `${done} ${done <= 1 ? 'leçon' : 'leçons'} sur ${total}`,
+    doIt: 'Faire cette leçon',
+    redo: 'Refaire',
+    soon: 'Bientôt',
+    /** Étiquettes d'état (aussi lues par le lecteur d'écran). */
+    stateDone: 'Faite',
+    stateCurrent: 'En cours',
+    /** Quand tout le programme est fini. */
+    programDone: 'Bravo, tu as fait toutes les leçons ! Tu peux en refaire autant que tu veux.',
+    /** Pictogramme de la coche d'une leçon faite. */
+    check: '✓',
+  },
+
   /** Écran provisoire des parties pas encore construites. */
   soon: {
     text: 'Cette partie arrive bientôt.',

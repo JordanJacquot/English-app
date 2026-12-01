@@ -135,7 +135,7 @@ describe('navigation', () => {
     app.back();
     expect(mainButton()).toBeTruthy();
 
-    app.go({ name: 'more' });
+    app.go({ name: 'words' });
     const hook = vi.fn();
     app.onBack = hook;
     app.back();
