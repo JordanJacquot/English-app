@@ -7,6 +7,9 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+def appVersionCode = (project.findProperty('APP_VERSION_CODE') ?: '1').toString().toInteger()
+def appVersionName = (project.findProperty('APP_VERSION_NAME') ?: '0.0.0').toString()
+
 android {
     namespace = "app.english.learn"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -14,8 +17,8 @@ android {
         applicationId "app.english.learn"
         minSdkVersion rootProject.ext.minSdkVersion
         // Fournis par le workflow de publication (-PAPP_VERSION_CODE, -PAPP_VERSION_NAME) ; valeurs par défaut sinon
-        versionCode (project.findProperty('APP_VERSION_CODE') ?: '1').toString().toInteger()
-        versionName (project.findProperty('APP_VERSION_NAME') ?: '0.0.0').toString()
+        versionCode = appVersionCode
+        versionName = appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
