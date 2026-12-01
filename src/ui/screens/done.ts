@@ -1,5 +1,5 @@
 import { allLessons } from '../../content';
-import { dialoguesAfter } from '../../content/dialogues';
+import { conversationsAfter } from '../../content/dialogues';
 import type { Dialogue } from '../../content/dialogues/types';
 import type { Item } from '../../content/types';
 import { currentLesson, planDaily, planLesson, type SessionPlan } from '../../core/session';
@@ -27,7 +27,7 @@ function offeredDialogue(app: App, newItems: Item[]): Dialogue | null {
   const fresh = new Set(newItems.map((i) => i.id));
   for (const lesson of allLessons()) {
     if (!p.lessonsDone.includes(lesson.id) || !lesson.items.some((i) => fresh.has(i.id))) continue;
-    const found = dialoguesAfter(lesson.id).find((d) => !p.dialoguesDone.includes(d.id));
+    const found = conversationsAfter(lesson.id).find((d) => !p.dialoguesDone.includes(d.id));
     if (found) return found;
   }
   return null;

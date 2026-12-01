@@ -1,5 +1,5 @@
 import { allLessons, THEMES } from '../../content';
-import { dialoguesAfter } from '../../content/dialogues';
+import { conversationsAfter } from '../../content/dialogues';
 import type { Dialogue } from '../../content/dialogues/types';
 import type { Lesson, Theme } from '../../content/types';
 import { currentLesson, planLesson } from '../../core/session';
@@ -87,7 +87,7 @@ function themeSection(app: App, theme: Theme, current: Lesson | null): HTMLEleme
       { class: 'lecons' },
       theme.lessons.flatMap((l, i) => [
         lessonRow(app, l, states[i]),
-        ...dialoguesAfter(l.id).map((d) => dialogueRow(app, d)),
+        ...conversationsAfter(l.id).map((d) => dialogueRow(app, d)),
       ]),
     ),
   ]);

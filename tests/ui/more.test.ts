@@ -3,8 +3,11 @@ import { startApp, type App } from '../../src/ui/app';
 import { emptyProgress, loadProgress, saveProgress, type Progress } from '../../src/core/progress';
 import { allLessons, THEMES } from '../../src/content';
 import type { Lesson } from '../../src/content/types';
-import { DIALOGUES } from '../../src/content/dialogues';
+import { DIALOGUES, conversationsAfter } from '../../src/content/dialogues';
 import type { Dialogue } from '../../src/content/dialogues/types';
+
+/** Les douze petites conversations (leçons 3 et 5), les seules que le parcours montre pour l'instant. */
+const CONVERSATIONS = DIALOGUES.filter((d) => conversationsAfter(d.afterLesson).includes(d));
 import { fakeVoice, type FakeVoice } from '../helpers/fake-voice';
 import { memoryStore, type MemoryStore } from '../helpers/memory-store';
 import { flush, playSessionToEnd } from '../helpers/play';
@@ -139,8 +142,9 @@ describe('Parcours : les petites conversations', () => {
 
   it('une ligne juste après la leçon 3 et la leçon 5 de chaque thème, douze en tout', async () => {
     await open();
-    expect(root.querySelectorAll('[data-conversation]')).toHaveLength(DIALOGUES.length);
-    for (const d of DIALOGUES) {
+    expect(CONVERSATIONS).toHaveLength(12);
+    expect(root.querySelectorAll('[data-conversation]')).toHaveLength(CONVERSATIONS.length);
+    for (const d of CONVERSATIONS) {
       const theme = THEMES.find((t) => t.id === d.themeId)!;
       const rank = theme.lessons.findIndex((l) => l.id === d.afterLesson);
       expect(rank === 2 || rank === 4, d.id).toBe(true);
@@ -154,7 +158,7 @@ describe('Parcours : les petites conversations', () => {
 
   /** La conversation qu'ouvre la leçon de rang `index` dans tout le programme (il doit y en avoir une). */
   const openedBy = (index: number): Dialogue => {
-    const found = DIALOGUES.filter((d) => d.afterLesson === lessons[index].id);
+    const found = CONVERSATIONS.filter((d) => d.afterLesson === lessons[index].id);
     expect(found, lessons[index].id).toHaveLength(1);
     return found[0];
   };
@@ -162,7 +166,7 @@ describe('Parcours : les petites conversations', () => {
   it('« Bientôt », sans bouton, tant que sa leçon n’est pas faite ; « Jouer » sinon', async () => {
     const done = lessons.slice(0, 8);
     await open(doneProgress(done));
-    for (const d of DIALOGUES) {
+    for (const d of CONVERSATIONS) {
       const available = done.some((l) => l.id === d.afterLesson);
       expect(convRow(d.id).dataset.etat, d.id).toBe(available ? 'ouverte' : 'a-venir');
       if (available) {

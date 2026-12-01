@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { THEMES, allLessons } from '../../src/content/index';
-import { DIALOGUES, dialoguesAfter, findDialogue } from '../../src/content/dialogues/index';
+import {
+  DIALOGUES,
+  conversationsAfter,
+  dialoguesAfter,
+  findDialogue,
+  sceneOf,
+} from '../../src/content/dialogues/index';
 import type { Dialogue, DialogueTurn } from '../../src/content/dialogues/types';
 
 const norm = (text: string): string => text.trim().toLowerCase();
@@ -23,11 +29,26 @@ const textsOf = (dialogue: Dialogue): string[] => [
   ...dialogue.turns.flatMap((turn) => [...englishOf(turn), turn.fr]),
 ];
 
-describe('les petites conversations', () => {
-  it('il y en a douze, deux par thème, dans l\'ordre du programme', () => {
-    const expected = THEMES.flatMap((theme) => [`${theme.id}-d1`, `${theme.id}-d2`]);
+/** La leçon d'une scène, d'après son identifiant : d1 pour la leçon 3, d2 pour la leçon 5, sK pour la leçon K. */
+const lessonOfId = (id: string): string => {
+  const [themeId, number] = id.split('-');
+  const rank = number === 'd1' ? '3' : number === 'd2' ? '5' : number.slice(1);
+  return `${themeId}-l${rank}`;
+};
+
+describe('les scènes', () => {
+  it('il y en a trente, une par leçon, dans l\'ordre du programme', () => {
+    const expected = THEMES.flatMap((theme) =>
+      ['s1', 's2', 'd1', 's4', 'd2'].map((number) => `${theme.id}-${number}`),
+    );
     expect(DIALOGUES.map((dialogue) => dialogue.id)).toEqual(expected);
-    expect(expected).toHaveLength(12);
+    expect(expected).toHaveLength(30);
+  });
+
+  it('chaque leçon a exactement une scène', () => {
+    for (const lesson of allLessons()) {
+      expect(DIALOGUES.filter((dialogue) => dialogue.afterLesson === lesson.id), lesson.id).toHaveLength(1);
+    }
   });
 
   it('les identifiants sont uniques', () => {
@@ -35,13 +56,19 @@ describe('les petites conversations', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it('le thème et la leçon concordent : leçon 3 pour d1, leçon 5 pour d2', () => {
+  it('le thème et la leçon concordent : leçon 3 pour d1, leçon 5 pour d2, leçon K pour sK', () => {
     const lessonIds = new Set(allLessons().map((lesson) => lesson.id));
     for (const dialogue of DIALOGUES) {
-      const [themeId, number] = dialogue.id.split('-');
+      const [themeId] = dialogue.id.split('-');
       expect(dialogue.themeId, dialogue.id).toBe(themeId);
-      expect(dialogue.afterLesson, dialogue.id).toBe(`${themeId}-${number === 'd1' ? 'l3' : 'l5'}`);
+      expect(dialogue.afterLesson, dialogue.id).toBe(lessonOfId(dialogue.id));
       expect(lessonIds.has(dialogue.afterLesson), dialogue.id).toBe(true);
+    }
+  });
+
+  it('chaque scène finit sur une réplique de l\'apprenant', () => {
+    for (const dialogue of DIALOGUES) {
+      expect(dialogue.turns.at(-1)?.who, dialogue.id).toBe('you');
     }
   });
 
@@ -108,12 +135,28 @@ describe('les petites conversations', () => {
   });
 });
 
-describe('recherche des conversations', () => {
-  it('dialoguesAfter rend les conversations ouvertes par une leçon', () => {
+describe('recherche des scènes', () => {
+  it('dialoguesAfter rend les scènes ouvertes par une leçon', () => {
     expect(dialoguesAfter('t1-l3').map((dialogue) => dialogue.id)).toEqual(['t1-d1']);
     expect(dialoguesAfter('t4-l5').map((dialogue) => dialogue.id)).toEqual(['t4-d2']);
-    expect(dialoguesAfter('t1-l1')).toEqual([]);
+    expect(dialoguesAfter('t1-l1').map((dialogue) => dialogue.id)).toEqual(['t1-s1']);
     expect(dialoguesAfter('inconnue')).toEqual([]);
+  });
+
+  it('sceneOf rend la scène d\'une leçon, ou undefined', () => {
+    for (const lesson of allLessons()) {
+      expect(sceneOf(lesson.id), lesson.id).toBe(DIALOGUES.find((dialogue) => dialogue.afterLesson === lesson.id));
+    }
+    expect(sceneOf('t2-l4')?.id).toBe('t2-s4');
+    expect(sceneOf('t6-l5')?.id).toBe('t6-d2');
+    expect(sceneOf('inconnue')).toBeUndefined();
+  });
+
+  it('conversationsAfter ne rend que les douze conversations d\'avant les scènes (leçons 3 et 5)', () => {
+    expect(conversationsAfter('t1-l3').map((dialogue) => dialogue.id)).toEqual(['t1-d1']);
+    expect(conversationsAfter('t6-l5').map((dialogue) => dialogue.id)).toEqual(['t6-d2']);
+    expect(conversationsAfter('t1-l1')).toEqual([]);
+    expect(allLessons().flatMap((lesson) => conversationsAfter(lesson.id))).toHaveLength(12);
   });
 
   it('findDialogue retrouve une conversation, ou rend undefined', () => {
