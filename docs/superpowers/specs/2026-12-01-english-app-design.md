@@ -38,7 +38,10 @@ et de chansons. L'appli doit donner envie de revenir le lendemain et ne jamais l
 
 ## Contraintes
 
-- Téléphone Android récent (Android 9 ou plus), écran de téléphone en mode portrait uniquement.
+- Téléphone Android récent (Android 9 ou plus), écran de téléphone en mode portrait uniquement. Le téléphone visé est
+  un Samsung récent (modèle exact inconnu) : les services Google y sont présents, donc la reconnaissance vocale
+  existe ; la voix peut venir du moteur Samsung ou du moteur Google, et la voix anglaise peut ne pas être installée
+  d'avance. L'APK d'essai « voix et micro » doit le vérifier et, si besoin, guider vers son installation.
 - Le PC de développement a Node mais ni Java ni outils Android, et aucune fenêtre ne doit s'ouvrir pendant le travail :
   pas d'émulateur Android. Le fichier d'installation (APK) est donc fabriqué par GitHub Actions.
 - Interface en français, sans aucun tiret long (ni demi-cadratin ni cadratin).
