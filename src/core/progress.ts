@@ -1,7 +1,7 @@
 import { sceneOf } from '../content/dialogues';
 import type { Day } from './dates';
 import { CARD_TYPES, type CardType } from './session';
-import { SKILLS, SKILL_WINDOW, type Skill } from './skills';
+import { SKILLS, SKILL_WINDOW, skillLevel, type Skill } from './skills';
 import type { ItemState } from './srs';
 
 export interface Settings {
@@ -30,6 +30,11 @@ export interface Progress {
   /** Par compétence, les derniers essais (« 1 » réussi, « 0 » raté), du plus ancien au plus récent, au plus 40. */
   skills: Record<Skill, string>;
   /**
+   * Par compétence, le meilleur niveau (0 à 5) jamais atteint : l'écran « Progrès » ne montre jamais une jauge plus
+   * d'un cran sous ce niveau, pour qu'un mauvais jour ne fasse pas reculer ce qu'elle a déjà vu.
+   */
+  bestSkills: Record<Skill, number>;
+  /**
    * Les identifiants des dernières cartes comprendre, fabriquer et répondre jouées, sans doublon, la plus récente à
    * la fin, au plus RECENT_MAX : la séance suivante évite ces phrases et répliques quand elle peut.
    */
@@ -51,6 +56,10 @@ function emptySkills(): Record<Skill, string> {
   return { ecoute: '', lecture: '', ecriture: '', parole: '' };
 }
 
+function emptyBest(): Record<Skill, number> {
+  return { ecoute: 0, lecture: 0, ecriture: 0, parole: 0 };
+}
+
 function defaultSettings(): Settings {
   return { textSize: 'grand', slowVoice: false, speakCards: true, theme: 'jour' };
 }
@@ -67,6 +76,7 @@ export function emptyProgress(): Progress {
     dialoguesDone: [],
     scenesHeard: [],
     skills: emptySkills(),
+    bestSkills: emptyBest(),
     recent: [],
   };
 }
@@ -127,6 +137,20 @@ function repairSkills(v: unknown): Record<Skill, string> {
 }
 
 /**
+ * Les meilleurs niveaux : un entier de 0 à 5, sinon 0 ; jamais sous le niveau que donne l'historique réparé (une
+ * sauvegarde d'avant ce champ garde ainsi ce qu'elle a déjà atteint).
+ */
+function repairBest(v: unknown, skills: Record<Skill, string>): Record<Skill, number> {
+  const out = emptyBest();
+  for (const skill of SKILLS) {
+    const b = isRecord(v) ? v[skill] : undefined;
+    const kept = typeof b === 'number' && Number.isInteger(b) && b >= 0 && b <= 5 ? b : 0;
+    out[skill] = Math.max(kept, skillLevel(skills[skill]));
+  }
+  return out;
+}
+
+/**
  * Garde ce qui est valide, répare le reste. Ne lève jamais d'exception. La scène d'une leçon déjà faite compte comme
  * écoutée : une ancienne sauvegarde ne se la voit pas imposer après coup.
  */
@@ -145,6 +169,7 @@ export function repair(raw: unknown): Progress {
     const scene = sceneOf(lessonId);
     if (scene && !scenesHeard.includes(scene.id)) scenesHeard.push(scene.id);
   }
+  const skills = repairSkills(raw.skills);
   return {
     version: 1,
     items,
@@ -155,7 +180,8 @@ export function repair(raw: unknown): Progress {
     seenIntros: uniqueStrings(raw.seenIntros, () => true),
     dialoguesDone: uniqueStrings(raw.dialoguesDone, () => true),
     scenesHeard,
-    skills: repairSkills(raw.skills),
+    skills,
+    bestSkills: repairBest(raw.bestSkills, skills),
     recent: uniqueStrings(raw.recent, () => true).slice(-RECENT_MAX),
   };
 }

@@ -5,7 +5,7 @@ import { RECENT_MAX, type Progress } from './progress';
 import { firstSeen, isDue, review, type ItemState } from './srs';
 import { UNSCORED } from './exercises';
 import type { CardResult, CardType, SessionPlan } from './session';
-import { SKILL_OF, recordSkill } from './skills';
+import { SKILLS, SKILL_OF, recordSkill, skillLevel } from './skills';
 
 /** L'élément fabriqué d'une carte scène, comprendre, fabriquer ou répondre : jamais un élément du programme. */
 const isMadeItem = (id: string): boolean => id.includes('#') || findDialogue(id) !== undefined;
@@ -18,8 +18,8 @@ const counts = (type: CardType): boolean => !UNSCORED.includes(type) && type !==
  * la séance) : l'appeler plusieurs fois avec une liste qui s'allonge ne compte rien deux fois.
  * Pour un mot du programme, chaque résultat qui compte fixe `last` ; dans une séance notée, il ajoute aussi 1 à
  * `misses` sur une erreur et retire 1 sur une réussite (jamais sous 0). Chaque résultat d'une carte de SKILL_OF
- * s'ajoute à l'historique de sa compétence ; une carte scène ajoute sa scène à `scenesHeard`, comme une leçon faite
- * (la même règle que `repair`).
+ * s'ajoute à l'historique de sa compétence, et `bestSkills` garde le meilleur niveau atteint ; une carte scène
+ * ajoute sa scène à `scenesHeard`, comme une leçon faite (la même règle que `repair`).
  */
 export function applySession(
   base: Progress,
@@ -60,6 +60,9 @@ export function applySession(
     const skill = SKILL_OF[r.type];
     if (skill !== undefined) skills[skill] = recordSkill(skills[skill], r.correct);
   }
+  // Le meilleur niveau jamais atteint, depuis la base : appliquer deux fois ne change rien.
+  const bestSkills = { ...base.bestSkills };
+  for (const skill of SKILLS) bestSkills[skill] = Math.max(base.bestSkills[skill], skillLevel(skills[skill]));
 
   const lessonsDone = [...base.lessonsDone];
   for (const lesson of allLessons()) {
@@ -98,6 +101,7 @@ export function applySession(
     dialoguesDone: [...base.dialoguesDone],
     scenesHeard,
     skills,
+    bestSkills,
     recent,
   };
 }

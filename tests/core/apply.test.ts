@@ -413,6 +413,22 @@ describe('ce qui résiste, le dernier exercice, les compétences et les scènes'
     expect(applySession(base, { ...plan, scored: false }, results, today, true).skills).toEqual(out.skills);
   });
 
+  it('le meilleur niveau de chaque compétence : le plus haut entre l’ancien et le niveau atteint, calculé depuis la base', () => {
+    const base = oneDue(3);
+    // Lecture : 4 réussites sur 4 (niveau 5) ; écoute : déjà au mieux 4, retombée à 2 ; écriture : jamais mieux que 1.
+    base.skills = { ecoute: '1100', lecture: '111', ecriture: '000', parole: '' };
+    base.bestSkills = { ecoute: 4, lecture: 2, ecriture: 0, parole: 3 };
+    const plan = handPlan([card('recognize'), card('listen'), card('translate')]);
+    const results = [r(id, 'recognize', true), r(id, 'listen', false), r(id, 'translate', false)];
+    const out = applySession(base, plan, results, today, true);
+    expect(out.skills).toEqual({ ecoute: '11000', lecture: '1111', ecriture: '0000', parole: '' });
+    expect(out.bestSkills).toEqual({ ecoute: 4, lecture: 5, ecriture: 1, parole: 3 });
+    expect(base.bestSkills).toEqual({ ecoute: 4, lecture: 2, ecriture: 0, parole: 3 });
+    // Appliquée en partie puis en entier : le même résultat (toujours depuis la base).
+    applySession(base, plan, results.slice(0, 1), today, false);
+    expect(applySession(base, plan, results, today, true).bestSkills).toEqual(out.bestSkills);
+  });
+
   it('l’historique garde les 40 derniers essais', () => {
     const base = oneDue(3);
     base.skills = { ...base.skills, lecture: '0'.repeat(40) };

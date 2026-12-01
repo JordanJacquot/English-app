@@ -38,6 +38,7 @@ function sample(): Progress {
     dialoguesDone: ['t1-d1'],
     scenesHeard: ['t1-s1'],
     skills: { ecoute: '1101', lecture: '', ecriture: '0', parole: '1'.repeat(40) },
+    bestSkills: { ecoute: 4, lecture: 3, ecriture: 0, parole: 5 },
     recent: ['t1-l1-p1#0', 't1-s1#1'],
   };
 }
@@ -52,7 +53,23 @@ describe('emptyProgress', () => {
     expect(p.dialoguesDone).toEqual([]);
     expect(p.scenesHeard).toEqual([]);
     expect(p.skills).toEqual({ ecoute: '', lecture: '', ecriture: '', parole: '' });
+    expect(p.bestSkills).toEqual({ ecoute: 0, lecture: 0, ecriture: 0, parole: 0 });
     expect(p.recent).toEqual([]);
+  });
+});
+
+describe('le meilleur niveau de chaque compétence', () => {
+  it('réparé : un entier de 0 à 5, sinon 0 ; jamais sous le niveau que donne l’historique ; toujours les quatre', () => {
+    const raw = { ...sample(), bestSkills: { ecoute: 9, lecture: 2.5, ecriture: '3', autre: 4 } };
+    // Écoute : 9 refusé, mais l'historique « 1101 » vaut le niveau 4 ; parole absente : l'historique vaut 5.
+    expect(repair(raw).bestSkills).toEqual({ ecoute: 4, lecture: 0, ecriture: 0, parole: 5 });
+    expect(repair({ ...sample(), bestSkills: 'x' }).bestSkills).toEqual({ ecoute: 4, lecture: 0, ecriture: 0, parole: 5 });
+    expect(repair({ ...sample(), bestSkills: { ecoute: 5, lecture: 1, ecriture: 2, parole: 0 } }).bestSkills).toEqual({
+      ecoute: 5,
+      lecture: 1,
+      ecriture: 2,
+      parole: 5,
+    });
   });
 });
 
@@ -275,6 +292,7 @@ describe('les sauvegardes des trois versions d’essai', () => {
   const fresh = (raw: typeof v001) =>
     Object.fromEntries(Object.entries(raw.items).map(([id, s]) => [id, { ...s, misses: 0, last: null }]));
   const noSkills = { ecoute: '', lecture: '', ecriture: '', parole: '' };
+  const noBest = { ecoute: 0, lecture: 0, ecriture: 0, parole: 0 };
 
   it('version 0.0.1 : rien de perdu, le reste complété', () => {
     expect(repair(JSON.parse(JSON.stringify(v001)))).toEqual({
@@ -285,6 +303,7 @@ describe('les sauvegardes des trois versions d’essai', () => {
       dialoguesDone: [],
       scenesHeard: ['t1-s1'],
       skills: noSkills,
+      bestSkills: noBest,
       recent: [],
     });
   });
@@ -296,6 +315,7 @@ describe('les sauvegardes des trois versions d’essai', () => {
         items: fresh(raw),
         scenesHeard: ['t1-s1', 't1-s2', 't1-d1'],
         skills: noSkills,
+        bestSkills: noBest,
         recent: [],
       });
     }

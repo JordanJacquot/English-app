@@ -145,10 +145,12 @@ export const T = {
     speakOff: 'Désactivé dans les réglages',
     difficult: 'Mes mots à revoir encore',
     difficultHint: "Ces mots demandent encore un peu d'entraînement. Ils reviennent plus souvent, en douceur.",
+    /** Sous la liste, quand plus de mots résistent que la liste n'en montre. */
+    difficultMore: 'et quelques autres, que tu retrouveras au fil des séances',
     reviewNow: 'Les revoir maintenant',
     month: 'Mon mois',
     /** « Décembre 2026 » : le mois avec une majuscule, puis l'année. */
-    monthTitle: (month: number, year = 2026): string => `${capital(monthName(month))} ${year}`,
+    monthTitle: (month: number, year: number): string => `${capital(monthName(month))} ${year}`,
     months: MONTHS,
     /** Initiales des jours, du lundi au dimanche. */
     weekdays: ['L', 'M', 'M', 'J', 'V', 'S', 'D'],

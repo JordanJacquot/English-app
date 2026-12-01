@@ -244,6 +244,22 @@ describe('Progrès : mes points forts', () => {
     expect(section('forces')!.textContent).not.toMatch(/\d/);
   });
 
+  it('une jauge ne descend jamais de plus d’un cran sous le meilleur niveau montré', async () => {
+    const { p } = fiveSeen();
+    // Les niveaux du moment : 2, 2, 5, 1 ; les meilleurs : 5, 2, 3, 0.
+    p.skills = { ecoute: '1100', lecture: '1100', ecriture: '11111', parole: '0000' };
+    p.bestSkills = { ecoute: 5, lecture: 2, ecriture: 3, parole: 0 };
+    await open(p);
+    expect(rows().map(filled)).toEqual([4, 2, 5, 1]);
+    expect(rows().map((r) => r.querySelector('.force-mot')!.textContent)).toEqual([
+      'Très bien',
+      'Ça vient',
+      'Excellent',
+      'Ça commence',
+    ]);
+    expect(rows()[0].querySelector('.jauge')!.getAttribute('aria-label')).toBe(T.progress.gauge(T.progress.skills.ecoute, 'Très bien'));
+  });
+
   it('micro coupé dans les réglages : « Parler » dit « Désactivé dans les réglages », sans jauge', async () => {
     const { p } = fiveSeen();
     p.settings.speakCards = false;
@@ -279,10 +295,23 @@ describe('Progrès : mes mots à revoir encore', () => {
       .slice(0, 10)
       .map((x) => x.it.en);
     expect(lines.map((l) => l.querySelector('.nouveaute-en')!.textContent)).toEqual(expected);
+    // Plus de 10 mots : une phrase douce sous la liste.
+    expect(T.progress.difficultMore).toBe('et quelques autres, que tu retrouveras au fil des séances');
+    const more = section('revoir')!.querySelector('.revoir-plus')!;
+    expect(more.textContent).toBe(T.progress.difficultMore);
+    expect(more.compareDocumentPosition(section('revoir')!.querySelector('ul.nouveautes')!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     const listen = lines[0].querySelector<HTMLButtonElement>('button')!;
     expect(listen.getAttribute('aria-label')).toBe(T.progress.listenTo(expected[0]));
     listen.click();
     expect(voice.spoken()).toEqual([expected[0]]);
+  });
+
+  it('10 mots ou moins : pas de phrase sous la liste', async () => {
+    const p = emptyProgress();
+    program.slice(0, 10).forEach((it) => (p.items[it.id] = state(1, 2)));
+    await open(p);
+    expect(section('revoir')!.querySelectorAll('.nouveaute')).toHaveLength(10);
+    expect(section('revoir')!.querySelector('.revoir-plus')).toBeNull();
   });
 
   it('« Les revoir maintenant » ouvre une courte séance rien que pour eux (planDifficult)', async () => {
@@ -400,6 +429,8 @@ describe('Progrès : mon mois', () => {
       'décembre',
     ]);
     expect(T.progress.monthTitle(0, 2027)).toBe('Janvier 2027');
+    // L'année est toujours donnée : aucune année par défaut écrite en dur.
+    expect(T.progress.monthTitle.length).toBe(2);
   });
 });
 

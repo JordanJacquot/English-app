@@ -1,5 +1,6 @@
 // L'écran « Progrès » : pour elle, où elle en est, ce qui lui réussit, ce qui résiste encore, et de quoi s'y remettre.
-// Jamais de note, de pourcentage ni de rouge : des nombres qui ne font que monter, des mots simples, des jauges.
+// Jamais de note, de pourcentage ni de rouge : des mots simples, des jauges qui ne descendent jamais de plus d'un cran
+// sous le meilleur niveau déjà montré.
 import { allLessons, THEMES } from '../../content';
 import { DIALOGUES } from '../../content/dialogues';
 import type { Item, Lesson, Theme } from '../../content/types';
@@ -63,7 +64,8 @@ function strengthsBlock(app: App): HTMLElement {
   const rows = SKILLS.map((skill) => {
     const label = T.progress.skills[skill];
     const off = skill === 'parole' && !p.settings.speakCards;
-    const level = skillLevel(p.skills[skill]);
+    // Un mauvais jour ne fait pas reculer de plus d'un cran ce qu'elle a déjà vu.
+    const level = Math.max(skillLevel(p.skills[skill]), p.bestSkills[skill] - 1);
     const word = off ? T.progress.speakOff : T.progress.levels[level];
     return el('li', { class: 'force', attrs: { 'data-competence': skill } }, [
       el('p', { class: 'force-nom' }, [icon(SKILL_ICONS[skill]), el('span', { text: label })]),
@@ -77,17 +79,18 @@ function strengthsBlock(app: App): HTMLElement {
 /** Mes mots à revoir encore : ceux qui ont le plus résisté d'abord, et de quoi les revoir tout de suite. */
 function difficultBlock(app: App, seen: Item[]): HTMLElement | null {
   const p = app.progress;
-  const hard = seen
+  const all = seen
     .map((item, order) => ({ item, order, misses: p.items[item.id].misses }))
     .filter((x) => isDifficult(p.items[x.item.id]))
-    .sort((a, b) => b.misses - a.misses || a.order - b.order)
-    .slice(0, DIFFICULT_SHOWN)
-    .map((x) => x.item);
+    .sort((a, b) => b.misses - a.misses || a.order - b.order);
+  const hard = all.slice(0, DIFFICULT_SHOWN).map((x) => x.item);
   if (hard.length === 0) return null;
   return block('revoir', T.progress.difficult, [
     el('p', { class: 'aide', text: T.progress.difficultHint }),
     el('div', { class: 'carte' }, [
       el('ul', { class: 'nouveautes' }, hard.map((item) => wordLine(app, item, T.progress.listenTo(item.en)))),
+      // Les autres mots qui résistent ne sont pas listés : une phrase douce le dit.
+      all.length > DIFFICULT_SHOWN && el('p', { class: 'aide revoir-plus', text: T.progress.difficultMore }),
     ]),
     button(
       { class: 'bouton bouton-principal' },
