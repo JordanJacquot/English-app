@@ -4,6 +4,7 @@ import { emptyProgress, loadProgress, saveProgress, type Progress } from '../../
 import { allLessons, THEMES } from '../../src/content';
 import type { Lesson } from '../../src/content/types';
 import { DIALOGUES } from '../../src/content/dialogues';
+import type { Dialogue } from '../../src/content/dialogues/types';
 import { fakeVoice, type FakeVoice } from '../helpers/fake-voice';
 import { memoryStore, type MemoryStore } from '../helpers/memory-store';
 import { flush, playSessionToEnd } from '../helpers/play';
@@ -151,47 +152,64 @@ describe('Parcours : les petites conversations', () => {
     }
   });
 
-  it('« Bientôt », sans bouton, tant que sa leçon n’est pas faite', async () => {
-    await open(doneProgress(lessons.slice(0, 2)));
+  /** La conversation qu'ouvre la leçon de rang `index` dans tout le programme (il doit y en avoir une). */
+  const openedBy = (index: number): Dialogue => {
+    const found = DIALOGUES.filter((d) => d.afterLesson === lessons[index].id);
+    expect(found, lessons[index].id).toHaveLength(1);
+    return found[0];
+  };
+
+  it('« Bientôt », sans bouton, tant que sa leçon n’est pas faite ; « Jouer » sinon', async () => {
+    const done = lessons.slice(0, 8);
+    await open(doneProgress(done));
     for (const d of DIALOGUES) {
-      expect(convRow(d.id).dataset.etat).toBe('a-venir');
-      expect(convRow(d.id).querySelector('.lecon-etat')!.textContent).toBe(T.more.soon);
-      expect(convButtons(d.id)).toEqual([]);
+      const available = done.some((l) => l.id === d.afterLesson);
+      expect(convRow(d.id).dataset.etat, d.id).toBe(available ? 'ouverte' : 'a-venir');
+      if (available) {
+        expect(convRow(d.id).querySelector('.lecon-etat'), d.id).toBeNull();
+        expect(convButtons(d.id), d.id).toEqual([T.more.play]);
+      } else {
+        expect(convRow(d.id).querySelector('.lecon-etat')!.textContent, d.id).toBe(T.more.soon);
+        expect(convButtons(d.id), d.id).toEqual([]);
+      }
     }
+    // Le premier thème entier et trois leçons du deuxième : trois conversations ouvertes.
+    expect(root.querySelectorAll('[data-conversation][data-etat="ouverte"]')).toHaveLength(3);
   });
 
   it('« Jouer » quand sa leçon est faite ; le bouton ouvre la conversation', async () => {
     await open(doneProgress(lessons.slice(0, 3)));
-    const first = DIALOGUES[0];
+    const first = openedBy(2);
     expect(convRow(first.id).dataset.etat).toBe('ouverte');
     expect(convButtons(first.id)).toEqual([T.more.play]);
     expect(convRow(first.id).querySelector('button')!.classList.contains('bouton-secondaire')).toBe(true);
     expect(convRow(first.id).textContent).not.toContain(T.more.soon);
-    expect(convButtons(DIALOGUES[1].id)).toEqual([]);
+    expect(convButtons(openedBy(4).id)).toEqual([]);
     findButton(T.more.play).click();
     expect(root.querySelector<HTMLElement>('main')!.dataset.conversation).toBe(first.id);
   });
 
   it('faite : une coche, « Faite » et « Rejouer »', async () => {
+    const played = openedBy(2);
     const p = doneProgress(lessons.slice(0, 5));
-    p.dialoguesDone = [DIALOGUES[0].id];
+    p.dialoguesDone = [played.id];
     await open(p);
-    const r = convRow(DIALOGUES[0].id);
+    const r = convRow(played.id);
     expect(r.dataset.etat).toBe('faite');
     expect(r.querySelector('.lecon-etat')!.textContent).toBe(T.more.stateDone);
     expect(r.querySelector('.lecon-etat svg')!.getAttribute('data-icone')).toBe('check');
-    expect(convButtons(DIALOGUES[0].id)).toEqual([T.more.replay]);
-    expect(convButtons(DIALOGUES[1].id)).toEqual([T.more.play]);
+    expect(convButtons(played.id)).toEqual([T.more.replay]);
+    expect(convButtons(openedBy(4).id)).toEqual([T.more.play]);
     findButton(T.more.replay).click();
-    expect(root.querySelector<HTMLElement>('main')!.dataset.conversation).toBe(DIALOGUES[0].id);
+    expect(root.querySelector<HTMLElement>('main')!.dataset.conversation).toBe(played.id);
   });
 
   it('les trois états se lisent sans la couleur', async () => {
     const p = doneProgress(lessons.slice(0, 5));
-    p.dialoguesDone = [DIALOGUES[0].id];
+    p.dialoguesDone = [openedBy(2).id];
     await open(p);
     // Le titre mis à part : le mot d'état et le bouton suffisent à distinguer les trois.
-    const states = [DIALOGUES[0], DIALOGUES[1], DIALOGUES[2]].map((d) =>
+    const states = [openedBy(2), openedBy(4), openedBy(7)].map((d) =>
       [...convRow(d.id).querySelectorAll('.lecon-etat, button')].map((x) => x.textContent).join('|'),
     );
     expect(states.every((s) => s !== '')).toBe(true);

@@ -1,12 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { startApp, type App } from '../../src/ui/app';
 import { emptyProgress, loadProgress, saveProgress, type Progress } from '../../src/core/progress';
-import { planLesson, type SessionPlan } from '../../src/core/session';
+import { planDaily, planLesson, type SessionPlan } from '../../src/core/session';
 import { allLessons, findItem } from '../../src/content';
 import type { Item, Lesson } from '../../src/content/types';
 import { DIALOGUES, findDialogue } from '../../src/content/dialogues';
 import type { Dialogue } from '../../src/content/dialogues/types';
-import { NEXT_TURN_DELAY } from '../../src/ui/screens/dialogue';
+import { fitOneLine, NEXT_TURN_DELAY, SPEECH_MAX } from '../../src/ui/screens/dialogue';
 import { fr } from '../../src/ui/dom';
 import { T } from '../../src/ui/texts';
 import { fakeVoice, type FakeVoice } from '../helpers/fake-voice';
@@ -123,10 +125,38 @@ describe('petite conversation : écran', () => {
     await open(D1.id);
     const header = root.querySelector('.conversation-haut')!;
     expect(header.querySelector('button.fermer')!.getAttribute('aria-label')).toBe(T.dialogue.close);
-    expect(header.querySelector('.surtitre')!.textContent).toBe(fr(D1.place));
-    expect(header.querySelector('h1')!.textContent).toBe(fr(D1.title));
+    // Le lieu et le titre forment le titre de la page, sur une ligne chacun.
+    const h1 = header.querySelector('h1')!;
+    expect(h1.querySelector('.surtitre')!.textContent).toBe(fr(D1.place));
+    expect(h1.querySelector('.conversation-titre')!.textContent).toBe(fr(D1.title));
+    expect(h1.hasAttribute('aria-label')).toBe(false);
     expect(root.querySelector('nav.onglets')).toBeNull();
     expect(root.querySelector<HTMLElement>('main')!.dataset.conversation).toBe(D1.id);
+  });
+
+  it('focus : sur la question « Que réponds-tu ? » à chaque tour, puis sur « Terminer »', async () => {
+    await open(D1.id);
+    const ask = (): HTMLElement => root.querySelector<HTMLElement>('.conversation-choix .conversation-question')!;
+    expect(ask().textContent).toBe(T.dialogue.choose);
+    expect(ask().getAttribute('tabindex')).toBe('-1');
+    expect(document.activeElement).toBe(ask());
+
+    await reply(D1.turns[1].en);
+    await wait(NEXT_TURN_DELAY);
+    // Le bloc du tour suivant : un nouvel élément, qui a le focus.
+    expect(root.querySelectorAll('.conversation-question')).toHaveLength(1);
+    expect(document.activeElement).toBe(ask());
+
+    await reply(D1.turns[3].en);
+    expect(document.activeElement).toBe(button(T.dialogue.finish));
+  });
+
+  it('le focus ne fait pas défiler la page', async () => {
+    const spy = vi.spyOn(HTMLElement.prototype, 'focus');
+    await open(D1.id);
+    await playRight(D1);
+    expect(spy.mock.calls.length).toBeGreaterThanOrEqual(3);
+    for (const call of spy.mock.calls) expect(call[0]).toEqual({ preventScroll: true });
   });
 
   it('la première réplique de l’autre personne : bulle à gauche, anglais dit, traduction, bouton pour réécouter', async () => {
@@ -353,13 +383,20 @@ describe('petite conversation : écran', () => {
     expect(validate().disabled).toBe(true);
   });
 
-  it('la page défile pour montrer les réplique à choisir (et marche sans scrollIntoView)', async () => {
-    const calls: { cls: string; arg: unknown }[] = [];
+  it('à son tour, la page s’aligne sur le haut de la dernière bulle de l’autre personne (et marche sans scrollIntoView)', async () => {
+    const calls: { el: Element; arg: unknown }[] = [];
     Element.prototype.scrollIntoView = function (this: Element, arg?: boolean | ScrollIntoViewOptions) {
-      calls.push({ cls: (this as HTMLElement).className, arg });
+      calls.push({ el: this, arg });
     };
     await open(D1.id);
-    expect(calls).toContainEqual({ cls: 'conversation-choix', arg: { block: 'nearest' } });
+    expect(calls).toEqual([{ el: bubbles()[0], arg: { block: 'start' } }]);
+
+    calls.length = 0;
+    await reply(D1.turns[1].en);
+    await wait(NEXT_TURN_DELAY);
+    // La question de l'autre personne (troisième bulle), pas le bloc des réponses.
+    expect(calls.at(-1)).toEqual({ el: bubbles()[2], arg: { block: 'start' } });
+    expect(calls.some((c) => (c.el as HTMLElement).classList.contains('conversation-choix'))).toBe(false);
 
     Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: undefined });
     document.body.innerHTML = '<div id="app"></div>';
@@ -508,4 +545,154 @@ describe('écran de fin : une petite conversation', () => {
     expect(root.querySelector('.ecran.fin')).not.toBeNull();
     expect(offer()).toBeNull();
   });
+});
+
+describe('petite conversation : tours de l’autre personne', () => {
+  /** Ajoute une conversation d'essai le temps d'un test (le contenu réel n'en a pas de cette forme). */
+  function withDialogue(d: Dialogue): void {
+    DIALOGUES.push(d);
+    onTestFinished(() => {
+      DIALOGUES.splice(DIALOGUES.indexOf(d), 1);
+    });
+  }
+
+  const SYNTH: Dialogue = {
+    id: 'essai-d1',
+    themeId: 't1',
+    afterLesson: 't1-l3',
+    title: 'Essai',
+    place: 'Ici',
+    turns: [
+      { who: 'other', en: 'Hello!', fr: 'Bonjour !' },
+      { who: 'other', en: 'How are you?', fr: 'Comment allez-vous ?' },
+      { who: 'you', en: 'I am fine.', fr: 'Je vais bien.', wrong: ['Goodbye.', 'Thank you.'] },
+      { who: 'other', en: 'Very good. Goodbye!', fr: 'Très bien. Au revoir !' },
+    ],
+  };
+
+  /** Une voix dont la première phrase ne finit que quand le test le décide (ou jamais). */
+  function slowFirst(first: string): () => void {
+    let end: () => void = () => {};
+    const speak = voice.speak.bind(voice);
+    voice.speak = (text, opts) => {
+      const done = speak(text, opts);
+      return text === first ? new Promise<void>((r) => (end = r)) : done;
+    };
+    return () => end();
+  }
+
+  it('une conversation qui finit sur l’autre personne : notée faite, bravo et « Terminer »', async () => {
+    withDialogue(SYNTH);
+    await open(SYNTH.id);
+    await wait(SPEECH_MAX + NEXT_TURN_DELAY);
+    await reply('I am fine.');
+    await wait(NEXT_TURN_DELAY);
+    expect(bubbles().map((b) => b.dataset.qui)).toEqual(['autre', 'autre', 'moi', 'autre']);
+    expect(voice.spoken().at(-1)).toBe('Very good. Goodbye!');
+    expect(root.querySelector('.conversation-fin')).not.toBeNull();
+    expect(choices()).toHaveLength(0);
+    expect((await loadProgress(store)).dialoguesDone).toEqual([SYNTH.id]);
+    expect(document.activeElement).toBe(button(T.dialogue.finish));
+  });
+
+  it('deux répliques de suite : la seconde attend que la première soit dite', async () => {
+    withDialogue(SYNTH);
+    const end = slowFirst('Hello!');
+    await open(SYNTH.id);
+    expect(voice.spoken()).toEqual(['Hello!']);
+    await wait(NEXT_TURN_DELAY * 3);
+    expect(bubbles()).toHaveLength(1);
+    expect(voice.spoken()).toEqual(['Hello!']);
+    end();
+    await wait();
+    expect(bubbles()).toHaveLength(1);
+    await wait(NEXT_TURN_DELAY);
+    expect(bubbles()).toHaveLength(2);
+    expect(voice.spoken()).toEqual(['Hello!', 'How are you?']);
+    expect(choices()).toHaveLength(3);
+  });
+
+  it('une voix qui ne finit jamais ne bloque rien : la réplique suivante vient quand même', async () => {
+    withDialogue(SYNTH);
+    slowFirst('Hello!');
+    await open(SYNTH.id);
+    await wait(SPEECH_MAX + NEXT_TURN_DELAY);
+    expect(bubbles()).toHaveLength(2);
+    expect(choices()).toHaveLength(3);
+  });
+
+  it('partir pendant l’attente : la réplique suivante ne vient jamais', async () => {
+    withDialogue(SYNTH);
+    const end = slowFirst('Hello!');
+    await open(SYNTH.id);
+    button(T.dialogue.close).click();
+    end();
+    await wait(SPEECH_MAX + NEXT_TURN_DELAY * 2);
+    expect(onHome()).toBe(true);
+    expect(voice.spoken()).toEqual(['Hello!']);
+  });
+});
+
+describe('petite conversation : en-tête collé en haut', () => {
+  const css = readFileSync(join(process.cwd(), 'src', 'ui', 'styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rule = (sel: string): string => new RegExp(`(^|\\n)${sel}\\s*\\{([^}]*)\\}`).exec(css)![2];
+
+  it('l’en-tête reste en haut, sur le fond de la page ; bulles et réponses s’alignent sous lui', () => {
+    expect(rule('\\.conversation-haut')).toMatch(/position:\s*sticky/);
+    expect(rule('\\.conversation-haut')).toMatch(/top:\s*0/);
+    expect(rule('\\.conversation-haut')).toMatch(/background:\s*var\(--fond\)/);
+    for (const sel of ['\\.bulle', '\\.conversation-choix', '\\.conversation-fin']) {
+      expect(rule(sel), sel).toMatch(/scroll-margin-top:\s*var\(--conversation-haut\)/);
+    }
+    // Une ligne chacun, jamais de points de suspension au milieu d'un mot (c'est fitOneLine qui coupe entre deux mots).
+    expect(css).not.toMatch(/text-overflow/);
+  });
+
+  /** Un élément de 100 px de large, où chaque signe prend 10 px sur une seule ligne. */
+  function measured(): HTMLElement {
+    const node = document.createElement('span');
+    Object.defineProperty(node, 'clientWidth', { get: () => 100 });
+    Object.defineProperty(node, 'scrollWidth', { get: () => (node.textContent ?? '').length * 10 });
+    Object.defineProperty(node, 'clientHeight', { get: () => 20 });
+    Object.defineProperty(node, 'scrollHeight', { get: () => 20 });
+    return node;
+  }
+
+  it('un texte trop long perd des mots entiers et finit par « … » ; un texte qui tient reste entier', () => {
+    const node = measured();
+    expect(fitOneLine(node, 'Au café')).toBe(false);
+    expect(node.textContent).toBe('Au café');
+    expect(fitOneLine(node, 'Une amie et son mari')).toBe(true);
+    expect(node.textContent).toBe('Une amie\u2026');
+    // Un seul mot trop long reste entier (jamais coupé au milieu).
+    expect(fitOneLine(node, 'Désolééééééé')).toBe(false);
+    expect(node.textContent).toBe('Désolééééééé');
+  });
+});
+
+describe('écran de fin : séance qui ne finit pas la leçon', () => {
+  it('une vraie séance du jour qui découvre une partie de la leçon 3 sans la finir ne propose rien', async () => {
+    vi.useRealTimers();
+    voice = fakeVoice({ listening: false });
+    const lessons = allLessons();
+    const p = seen();
+    for (const l of lessons.slice(0, 2)) {
+      p.lessonsDone.push(l.id);
+      for (const it of l.items) p.items[it.id] = { level: 1, due: '2026-12-10', known: false };
+    }
+    const app = await startApp(root, { voice, store, rng: seeded(1), now });
+    await app.save(p);
+    const plan = planDaily(app.progress, app.today(), app.rng);
+    const third = lessons[2];
+    const fresh = new Set(plan.cards.filter((c) => c.type === 'discover').map((c) => c.item.id));
+    expect(fresh.size).toBeGreaterThan(0);
+    expect(fresh.size).toBeLessThan(third.items.length);
+    expect([...fresh].every((id) => third.items.some((it) => it.id === id))).toBe(true);
+    app.go({ name: 'session', plan });
+    await playSessionToEnd(root);
+    expect(root.querySelector('.ecran.fin')).not.toBeNull();
+    expect(root.querySelectorAll('.fin .nouveautes li').length).toBe(fresh.size);
+    expect(app.progress.lessonsDone).not.toContain(third.id);
+    expect(root.querySelector('.conversation-offre')).toBeNull();
+  }, 30_000);
 });

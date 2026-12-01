@@ -114,7 +114,11 @@
                         la grille, une carte (72 px au moins, dos uni avec un petit rond), retournée, sa langue
 
   Petite conversation (écran .conversation, data-conversation = son identifiant, sans barre d'onglets) :
-    .conversation-haut, .conversation-titres   la croix ronde .fermer, puis le lieu (.surtitre) et le titre
+    .conversation-haut  l'en-tête collé en haut pendant le défilement (sa hauteur : --conversation-haut, posée sur
+                        .conversation, sert de scroll-margin-top) : la croix ronde .fermer, puis le h1
+                        .conversation-titres avec le lieu (.surtitre) et le titre (.conversation-titre), une ligne
+                        chacun, raccourcis entre deux mots si besoin ; .conversation-question : « Que réponds-tu ? »,
+                        qui prend le focus à chaque tour
     .conversation-corps la conversation (ou l'écran « Nouveau jeu » la première fois)
     .bulles, .bulle     la liste des bulles ; .bulle-autre (à gauche, teintée) ou .bulle-moi (à droite, pleine
                         d'accent), 85 % de la largeur au plus ; .bulle-textes, .bulle-en, .bulle-fr (la traduction) ;
@@ -1580,18 +1584,50 @@ button {
 
 /* Petite conversation (écran .conversation, sans barre d'onglets) : les bulles, puis les réponses à choisir. */
 
+/* Hauteur de l'en-tête collé (croix de 56 px ou deux lignes de titre, ses marges et sa bordure), plus un peu d'air :
+   bulles, réponses et bravo s'alignent juste dessous quand la page défile. */
+.conversation {
+  --conversation-haut: calc(max(56px, 2.675rem) + 1rem + 1px + var(--espace-2) + env(safe-area-inset-top));
+}
+
+/* L'en-tête reste collé en haut pendant le défilement : sur toute la largeur de la page (il mange les marges de
+   l'écran), fond de la page, une bordure discrète dessous. */
 .conversation-haut {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  margin: calc(-1 * (var(--espace-4) + env(safe-area-inset-top))) calc(-1 * (var(--espace-3) + env(safe-area-inset-right)))
+    0 calc(-1 * (var(--espace-3) + env(safe-area-inset-left)));
+  padding: calc(var(--espace-2) + env(safe-area-inset-top)) calc(var(--espace-3) + env(safe-area-inset-right))
+    var(--espace-2) calc(var(--espace-3) + env(safe-area-inset-left));
+  border-bottom: 1px solid var(--bordure);
+  background: var(--fond);
 }
 
+/* Le lieu puis le titre, une ligne chacun : raccourcis entre deux mots par fitOneLine (dialogue.ts) s'ils ne
+   tiennent pas, jamais coupés au milieu d'un mot. */
 .conversation-titres {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 2px;
+  gap: 0;
   min-width: 0;
+  font-size: 1rem;
+}
+
+.conversation-titres > span {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.conversation-titre {
+  font-size: 1.1rem;
+  line-height: 1.25;
+  font-weight: 800;
 }
 
 .conversation-corps {
@@ -1619,6 +1655,7 @@ button {
   max-width: 85%;
   padding: 0.75rem var(--espace-3);
   border-radius: var(--rayon);
+  scroll-margin-top: var(--conversation-haut);
 }
 
 .bulle-autre {
@@ -1665,6 +1702,7 @@ button {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  scroll-margin-top: var(--conversation-haut);
   scroll-margin-bottom: var(--espace-3);
 }
 
@@ -1677,6 +1715,7 @@ button {
   flex-direction: column;
   gap: 0.75rem;
   margin-top: auto;
+  scroll-margin-top: var(--conversation-haut);
   scroll-margin-bottom: var(--espace-3);
 }
 
