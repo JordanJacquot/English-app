@@ -24,7 +24,7 @@ import * as intro from '../cards/intro';
 import * as match from '../cards/match';
 import * as memory from '../cards/memory';
 import * as order from '../cards/order';
-import { SKIP_CARD } from '../cards/parts';
+import { SKIP_CARD, type AutoNext } from '../cards/parts';
 import * as speak from '../cards/speak';
 import * as spell from '../cards/spell';
 import * as truefalse from '../cards/truefalse';
@@ -35,10 +35,33 @@ type RenderCard = (
   card: Card,
   onAnswer: (correct: boolean) => void,
   onNext: () => void,
+  autoNext: AutoNext,
 ) => void;
 
 /** Attente maximale de la vérification du micro, en millisecondes. */
 const CAN_LISTEN_DELAY = 10_000;
+
+/**
+ * Après une bonne réponse, la séance passe seule à la carte suivante (le bouton « Suivant », tout en bas, était
+ * trop près des boutons du téléphone). Elle attend la fin de la phrase que la carte dit à ce moment, et en tout cas
+ * au moins AUTO_NEXT_MIN, au plus AUTO_NEXT_MAX après la réponse, en millisecondes.
+ */
+export const AUTO_NEXT_MIN = 1_100;
+export const AUTO_NEXT_MAX = 4_000;
+
+let autoNextMin = AUTO_NEXT_MIN;
+let autoNextMax = AUTO_NEXT_MAX;
+
+/**
+ * Pour les tests seulement : raccourcit ces deux délais (sans argument, remet ceux de l'appli), pour jouer une
+ * séance entière sans attendre. Renvoie les délais d'avant.
+ */
+export function setAutoNextDelays(min = AUTO_NEXT_MIN, max = AUTO_NEXT_MAX): [number, number] {
+  const before: [number, number] = [autoNextMin, autoNextMax];
+  autoNextMin = min;
+  autoNextMax = max;
+  return before;
+}
 
 /** Une carte dont le type n'a pas (encore) d'écran est passée sans être notée : la séance ne plante jamais. */
 const CARDS: Partial<Record<CardType, RenderCard>> = {
@@ -83,6 +106,15 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
   let cardToken = 0;
   let speakChecked = false;
   let waitTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Le passage tout seul à la suite en attente (un au plus) : ses minuteries, annulées dès que la carte change. */
+  let autoTimers: ReturnType<typeof setTimeout>[] = [];
+  let autoPending = false;
+
+  function cancelAuto(): void {
+    autoPending = false;
+    for (const t of autoTimers) clearTimeout(t);
+    autoTimers = [];
+  }
 
   const fill = el('div');
   const bar = el(
@@ -154,6 +186,7 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
   function leave(): void {
     cardToken++;
     clearTimeout(waitTimer);
+    cancelAuto();
     document.removeEventListener('visibilitychange', onVisibility);
     orient('off');
     void app.voice.stop();
@@ -202,6 +235,7 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
 
   function showCard(): void {
     const token = ++cardToken;
+    cancelAuto();
     drawBar();
     const card = currentCard(state)!;
     orient(card.type === 'match' ? 'step' : 'off');
@@ -255,9 +289,41 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
     };
     const onNext = (): void => {
       if (token !== cardToken || !state.answered) return;
+      cancelAuto();
       void app.voice.stop();
       state = next(state);
       proceed();
+    };
+
+    // Le dernier appui reçu par la carte : celui qui vient de répondre ne doit pas aussi la faire passer.
+    let lastTap: Event | null = null;
+    body.addEventListener(
+      'click',
+      (e) => {
+        lastTap = e;
+      },
+      true,
+    );
+    /**
+     * Bonne réponse : la suite vient seule, quand `speech` est dite et au moins AUTO_NEXT_MIN après la réponse, au
+     * plus AUTO_NEXT_MAX après (une voix qui ne dit jamais avoir fini ne bloque rien). En attendant, un appui sur la
+     * carte passe tout de suite. Une carte quittée, par quelque chemin que ce soit, n'est jamais passée après coup.
+     */
+    const autoNext: AutoNext = (speech) => {
+      if (token !== cardToken || !state.answered || autoPending) return;
+      autoPending = true;
+      const answeringTap = lastTap;
+      const after = (ms: number): Promise<void> =>
+        new Promise((resolve) => {
+          autoTimers.push(setTimeout(resolve, ms));
+        });
+      const spoken = Promise.all([after(autoNextMin), speech ?? Promise.resolve()]);
+      void Promise.race([spoken, after(autoNextMax)]).then(() => {
+        if (token === cardToken && autoPending) onNext();
+      });
+      body.addEventListener('click', (e) => {
+        if (e !== answeringTap && token === cardToken && autoPending) onNext();
+      });
     };
     const renderCard = CARDS[card.type];
     if (renderCard === undefined) {
@@ -271,7 +337,7 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
       }
       return;
     }
-    renderCard(app, body, card, onAnswer, onNext);
+    renderCard(app, body, card, onAnswer, onNext, autoNext);
 
     // « Relier » : après « C'est fait », le jeu se joue à l'horizontale, « Passer ce jeu » à droite de la barre.
     body.addEventListener(match.GAME_LANDSCAPE, (e) => {

@@ -1,5 +1,5 @@
 // Morceaux communs aux cartes : surtitre, carte du mot, boutons d'écoute, coche du choix juste, bandeau de retour
-// après une réponse, bouton « Suivant ».
+// après une réponse, bouton « Suivant » (quand il faut le temps de lire ; sinon la séance passe seule à la suite).
 import type { Item } from '../../content/types';
 import type { App } from '../app';
 import { button, el, fr } from '../dom';
@@ -22,9 +22,20 @@ export function skipLink(root: HTMLElement): HTMLButtonElement {
   });
 }
 
+/**
+ * Après une bonne réponse, la carte demande à la séance de passer seule à la suite, sans « Suivant ». `speech` : la
+ * phrase que la carte dit à ce moment, que la séance laisse finir (dans la limite de son attente maximale).
+ */
+export type AutoNext = (speech?: Promise<void>) => void;
+
 /** Dit l'anglais à la vitesse réglée, sans jamais attendre la fin du son. */
 export function say(app: App, text: string, slow = app.progress.settings.slowVoice): void {
   void app.voice.speak(text, { slow });
+}
+
+/** Dit l'anglais à la vitesse réglée ; la promesse se résout à la fin du son (jamais en erreur). */
+export function sayThen(app: App, text: string): Promise<void> {
+  return app.voice.speak(text, { slow: app.progress.settings.slowVoice }).catch(() => {});
 }
 
 /** Le petit titre d'une carte, au-dessus du mot (« Nouveau mot », « Comment dit-on ? »...). */
@@ -107,10 +118,19 @@ export function showNext(zone: HTMLElement, onNext: () => void, scroll = true): 
 }
 
 /**
- * Après une réponse : bonne, un message court ; fausse, un message neutre, la bonne réponse montrée et dite.
- * Le tout dans un bandeau, avec « Suivant ».
+ * Après une réponse, dans un bandeau : bonne, un message court, et la séance passe seule à la suite (après
+ * `speech`, la phrase dite par la carte, s'il y en a une) ; fausse, un message neutre, la bonne réponse montrée et
+ * dite, et « Suivant » pour prendre le temps de la lire.
  */
-export function showResult(app: App, zone: HTMLElement, correct: boolean, item: Item, onNext: () => void): void {
+export function showResult(
+  app: App,
+  zone: HTMLElement,
+  correct: boolean,
+  item: Item,
+  onNext: () => void,
+  autoNext: AutoNext,
+  speech?: Promise<void>,
+): void {
   const shown = correct
     ? band(true, pick(T.session.right, app.rng))
     : band(false, T.session.wrong, [
@@ -121,6 +141,10 @@ export function showResult(app: App, zone: HTMLElement, correct: boolean, item: 
         ]),
       ]);
   zone.replaceChildren(shown);
-  if (!correct) say(app, item.en);
+  if (correct) {
+    autoNext(speech);
+    return;
+  }
+  say(app, item.en);
   showNext(shown, onNext);
 }

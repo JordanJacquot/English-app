@@ -4,6 +4,7 @@ import type { Item } from '../../src/content/types';
 import { canSpell, gapAnswer, isTrueFalseRight, spellTarget } from '../../src/core/exercises';
 import type { CardType } from '../../src/core/session';
 import { fr } from '../../src/ui/dom';
+import { setAutoNextDelays } from '../../src/ui/screens/session';
 import { T } from '../../src/ui/texts';
 
 /** Laisse passer les promesses en attente (enregistrement, voix). */
@@ -130,10 +131,21 @@ async function playMemory(root: HTMLElement): Promise<void> {
  * affichée (le français montré, les mots proposés, les tuiles). Relier : un appui sur chaque mot anglais puis sur
  * sa traduction. Paires cachées : joué avec une mémoire parfaite (l'attente de 1,2 s passe toute seule si le test
  * simule l'horloge).
+ * Après une bonne réponse, la séance passe seule à la suite : l'attente est ramenée à zéro le temps de la partie
+ * (les délais eux-mêmes sont vérifiés à part), et « Suivant » n'est touché que là où il est proposé.
  * Les cartes « dire » ne sont pas gérées : le test coupe le micro (voix qui ne peut pas écouter).
  * Renvoie le nombre de cartes vues (les présentations ne comptent pas).
  */
 export async function playSessionToEnd(root: HTMLElement): Promise<number> {
+  const [min, max] = setAutoNextDelays(0, 0);
+  try {
+    return await playAll(root);
+  } finally {
+    setAutoNextDelays(min, max);
+  }
+}
+
+async function playAll(root: HTMLElement): Promise<number> {
   let seen = 0;
   for (let n = 0; n < 200 && root.querySelector('.ecran.fin') === null; n++) {
     if (root.querySelector('[data-intro]')) {
@@ -180,7 +192,12 @@ export async function playSessionToEnd(root: HTMLElement): Promise<number> {
     } else if (type === 'speak') {
       throw new Error('carte « dire » : couper le micro dans ce test');
     }
-    press(root, 'Suivant');
+    // « Suivant » pour découvrir et à la fin d'un jeu ; une bonne réponse passe seule à la suite.
+    const kept = root.querySelector('[data-carte]') === c;
+    if (kept && buttonsOf(root).some((b) => (b.textContent ?? '').trim() === T.cards.next)) press(root, T.cards.next);
+    else if (kept && c.querySelector('.bandeau.etat-juste') === null) {
+      throw new Error(`carte « ${type} » sans « Suivant » ni bonne réponse`);
+    }
     await flush();
   }
   return seen;

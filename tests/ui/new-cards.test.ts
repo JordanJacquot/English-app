@@ -11,6 +11,7 @@ import { memoryStore, type MemoryStore } from '../helpers/memory-store';
 import { seeded } from '../helpers/rng';
 import { flush, playSessionToEnd } from '../helpers/play';
 import { fr } from '../../src/ui/dom';
+import { setAutoNextDelays } from '../../src/ui/screens/session';
 import { T } from '../../src/ui/texts';
 
 const TODAY = '2026-12-01';
@@ -26,10 +27,14 @@ beforeEach(() => {
   root = document.getElementById('app')!;
   voice = fakeVoice();
   store = memoryStore();
+  // Après une bonne réponse, la suite vient seule : sans attente ici (les délais sont vérifiés dans
+  // auto-next.test.ts).
+  setAutoNextDelays(0, 0);
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
+  setAutoNextDelays();
 });
 
 function item(id: string): Item {
@@ -158,7 +163,8 @@ describe('vrai ou faux', () => {
     expect(band()!.classList.contains('etat-juste')).toBe(true);
     expect(band()!.querySelector('.rappel')!.textContent).toBe(`Hello ${T.cards.means} ${fr(HELLO.fr)}`);
     expect(choices().every((b) => b.disabled)).toBe(true);
-    button(T.cards.next).click();
+    // Juste : pas de « Suivant », la séance passe seule à la suite.
+    expect(findButton(T.cards.next)).toBeUndefined();
     await flush();
     expect(onDone()).toBe(true);
     expect((await loadProgress(store)).items[HELLO.id].level).toBe(3);
@@ -188,7 +194,7 @@ describe('vrai ou faux', () => {
     // Ratée : elle revient une fois, et le niveau repart du début.
     expect(shownType()).toBe('truefalse');
     choice(T.cards.saysFalse).click();
-    button(T.cards.next).click();
+    expect(findButton(T.cards.next)).toBeUndefined();
     await flush();
     expect(onDone()).toBe(true);
     expect((await loadProgress(store)).items[HELLO.id].level).toBe(1);
@@ -239,8 +245,9 @@ describe('mot manquant', () => {
     expect(phrase.querySelector('.trou')).toBeNull();
     expect(phrase.textContent!.replace(/\s+/g, ' ').trim()).toBe(I_AM_FINE.en);
     expect(voice.spoken()).toEqual([I_AM_FINE.en]);
-    button(T.cards.next).click();
+    expect(findButton(T.cards.next)).toBeUndefined();
     await flush();
+    expect(onDone()).toBe(true);
     expect((await loadProgress(store)).items[I_AM_FINE.id].level).toBe(4);
   });
 
@@ -352,8 +359,9 @@ describe('épeler', () => {
     expect(findButton(T.cards.validate)).toBeUndefined();
     expect(slots().every((s) => s.disabled)).toBe(true);
     expect(tiles().every((t) => t.disabled)).toBe(true);
-    button(T.cards.next).click();
+    expect(findButton(T.cards.next)).toBeUndefined();
     await flush();
+    expect(onDone()).toBe(true);
     expect((await loadProgress(store)).items[GOOD_NIGHT.id].level).toBe(5);
   });
 
@@ -373,7 +381,6 @@ describe('épeler', () => {
     await open([trueCard(HELLO), spell(GOOD_NIGHT)], learned([HELLO, GOOD_NIGHT], 4));
     expect(body().dataset.element).toBe(HELLO.id);
     choice(T.cards.saysTrue).click();
-    button(T.cards.next).click();
     await flush();
     expect(shownType()).toBe('spell');
     expect(body().dataset.element).toBe('2');
@@ -428,7 +435,6 @@ describe('« Passer »', () => {
     expect(shownType()).toBe('truefalse');
     expect(body().dataset.element).toBe(GOODBYE.id);
     choice(T.cards.saysTrue).click();
-    button(T.cards.next).click();
     await flush();
     expect(onDone()).toBe(true);
     const saved = await loadProgress(store);
@@ -457,9 +463,8 @@ describe('double appui', () => {
     choice(T.cards.saysTrue).click();
     choice(T.cards.saysFalse).click();
     expect(root.querySelector('[data-carte] .etat-faux')).toBeNull();
-    const next = button(T.cards.next);
-    next.click();
-    next.click();
+    // La suite vient une seule fois (un appui sur la carte pendant l'attente : voir auto-next.test.ts).
+    expect(findButton(T.cards.next)).toBeUndefined();
     await flush();
     expect(onDone()).toBe(true);
     expect((await loadProgress(store)).items[HELLO.id].level).toBe(3);
@@ -472,8 +477,8 @@ describe('double appui', () => {
     choice(gapAnswer(c)).click();
     choice(wrong).click();
     expect(root.querySelector('[data-carte] .etat-faux')).toBeNull();
-    button(T.cards.next).click();
     await flush();
+    expect(onDone()).toBe(true);
     expect((await loadProgress(store)).items[I_AM_FINE.id].level).toBe(4);
   });
 
@@ -484,7 +489,6 @@ describe('double appui', () => {
     validate.click();
     validate.click();
     expect(root.querySelectorAll('[data-carte] .bandeau')).toHaveLength(1);
-    button(T.cards.next).click();
     await flush();
     expect(onDone()).toBe(true);
     expect((await loadProgress(store)).items[GOOD_NIGHT.id].level).toBe(5);
@@ -528,12 +532,10 @@ describe('« Nouveau jeu »', () => {
     button(T.intro.ok).click();
     await flush();
     choice(T.cards.saysTrue).click();
-    button(T.cards.next).click();
     await flush();
     expect(intro()).toBeNull();
     expect(shownType()).toBe('truefalse');
     choice(T.cards.saysTrue).click();
-    button(T.cards.next).click();
     await flush();
     expect(onDone()).toBe(true);
     const saved = await loadProgress(store);

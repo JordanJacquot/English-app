@@ -907,8 +907,10 @@ describe('Relier : retour à la verticale par chaque chemin', () => {
     setVisibility('hidden');
     setVisibility('visible');
     button(T.cards.saysTrue).click();
-    button(T.cards.next).click();
+    // Juste : un appui sur la carte fait passer à la suite sans attendre.
+    root.querySelector<HTMLElement>('[data-carte]')!.click();
     await flush();
+    expect(shownType()).toBe('match');
     setVisibility('hidden');
     setVisibility('visible');
     expect(orientation.calls).toEqual([]);

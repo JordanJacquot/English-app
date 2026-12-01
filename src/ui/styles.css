@@ -59,7 +59,7 @@
     .etat-juste         sur un .choix, un .bandeau ou un message : bonne réponse, vert calme
     .etat-faux          sur un .choix, un .bandeau ou un message : pas tout à fait, ambre doux (jamais de rouge)
     .bandeau            bloc arrondi du retour après une réponse (avec .etat-juste ou .etat-faux) : le message, puis
-                        le bouton « Suivant »
+                        le bouton « Suivant » quand il faut le temps de lire (sinon la séance passe seule à la suite)
     .bravo              message de félicitations, vert calme
     .barre              barre de progression : un <div class="barre"> contenant un <div> dont la largeur
                         (style.width en %) montre l'avancée
@@ -73,11 +73,15 @@
     .seance-du-jour, .seance-grand, .seance-detail, .bravo-du-jour   contenu de la carte de la séance du jour
     .aide-voix, .avis-son   avis quand la voix anglaise manque
 
+  Marge sûre en bas : la séance, la fin de séance et la conversation (sans barre d'onglets) gardent 96 px au moins
+  sous leur dernier bouton, et leurs boutons suivent le contenu au lieu d'être poussés en bas, pour qu'aucun appui ne
+  tombe près des boutons du téléphone ; la barre d'onglets garde 12 px au-dessus d'eux.
+
   Séance (écran .seance, sans barre d'onglets) et cartes :
     .seance-haut        en-tête : la croix ronde .fermer puis la .barre de progression
     .carte-seance       le corps d'une carte (data-carte = type, data-element = élément, ou le rang de la carte
                         dans la séance pour épeler, qui ne doit pas donner le mot) : un .surtitre, la
-                        .carte-mot, les réponses, puis le .retour tout en bas
+                        .carte-mot, les réponses, puis le .retour juste dessous
     .carte-mot          avec .carte : la carte teintée du mot, centrée (.vedette, .prononciation, .francais,
                         .rangee-ecoute)
     .vedette            le texte principal, en très gros, borné par la largeur de l'écran ; .vedette-fr : la
@@ -88,9 +92,10 @@
     .reponses           colonne des .choix d'une carte à choix : texte à gauche ; choisi = contour d'accent et
                         fond teinté ; après la réponse, le juste en vert avec une coche, le choix pas tout à fait
                         en ambre, les autres effacés
-    .retour             zone du retour (aria-live), en bas : un .bandeau (.etat-juste ou .etat-faux) avec
+    .retour             zone du retour (aria-live), sous les réponses : un .bandeau (.etat-juste ou .etat-faux) avec
                         .bandeau-message (coche quand c'est juste), au besoin .bonne-reponse (.aide-reponse,
-                        .reponse-en), puis « Suivant » ; .message : message calme (« Je t'écoute »)
+                        .reponse-en), puis « Suivant » au besoin ; .message : message calme (« Je t'écoute ») ;
+                        pendant Relier, le bravo et « Suivant » au milieu de la hauteur
     .bouton-suivant     avec .bouton : bouton plein « Suivant » ou « Valider » (grisé quand inactif)
     .phrase-ordre, .banque, .mot   remettre dans l'ordre : la ligne pointillée des mots placés, les mots à placer,
                         un mot en pastille (56 px de haut, contour)
@@ -130,7 +135,7 @@
   Fin de séance (écran .fin, sans barre d'onglets) :
     .fin-haut, .fin-medaille, .titre-fin   la coche dans un rond d'accent et le grand titre
     .tuiles / .tuile    le nombre de mots découverts (absente s'il n'y en a aucun)
-    .fin-boutons        « Continuer » et « C'est bon pour aujourd'hui », en bas de l'écran ; au-dessus, quand une
+    .fin-boutons        « Continuer » et « C'est bon pour aujourd'hui », sous la liste ; au-dessus, quand une
                         leçon vient d'ouvrir une conversation, la .carte-accent .conversation-offre
                         (.conversation-offre-icone) et son bouton « Jouer »
 
@@ -225,8 +230,8 @@
   --espace-4: 1.5rem;
   --espace-5: 2.5rem;
 
-  /* Bouton d'onglet (icône + libellé d'une ligne, 60 px au plus) + marges de la barre. */
-  --hauteur-onglets: 76px;
+  /* Bouton d'onglet (icône + libellé d'une ligne, 60 px au plus) + marges de la barre (12 px en bas). */
+  --hauteur-onglets: 82px;
 
   font-size: 23px;
   -webkit-text-size-adjust: 100%;
@@ -304,6 +309,14 @@ button {
 
 .ecran.avec-onglets {
   padding-bottom: calc(var(--hauteur-onglets) + var(--espace-4) + env(safe-area-inset-bottom));
+}
+
+/* Sans barre d'onglets, des boutons peuvent venir près du bas : 96 px au moins sous le dernier, loin des boutons du
+   téléphone (le jeu Relier, tenu en largeur, garde ses marges resserrées). */
+.ecran.seance,
+.ecran.fin,
+.ecran.conversation {
+  padding-bottom: calc(env(safe-area-inset-bottom) + 96px);
 }
 
 .titre {
@@ -567,7 +580,7 @@ button {
   width: 100%;
   max-width: 480px;
   margin: 0 auto;
-  padding: 6px calc(4px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom))
+  padding: 6px calc(4px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom))
     calc(4px + env(safe-area-inset-left));
   border-top: 1px solid var(--bordure);
   background: var(--fond);
@@ -838,7 +851,8 @@ button {
   height: 22px;
 }
 
-/* Le corps de la carte : surtitre, carte du mot, réponses, puis le retour tout en bas. */
+/* Le corps de la carte : surtitre, carte du mot, réponses, puis le retour juste dessous. Il remplit la hauteur : un
+   appui n'importe où sous la carte fait passer à la suite pendant l'attente après une bonne réponse. */
 .carte-seance {
   display: flex;
   flex: 1 1 auto;
@@ -1021,12 +1035,12 @@ button {
   box-shadow: none;
 }
 
-/* Le retour : en bas de la carte, dans le cours de la page (il ne couvre jamais les réponses). */
+/* Le retour : juste sous les réponses, dans le cours de la page (il ne couvre jamais les réponses) ; sur un grand
+   téléphone, « Suivant » tombe vers le milieu de l'écran, loin des boutons du téléphone. */
 .retour {
   display: flex;
   flex-direction: column;
   gap: var(--espace-3);
-  margin-top: auto;
 }
 
 .retour:empty {
@@ -1322,7 +1336,7 @@ button {
   visibility: hidden;
 }
 
-/* « Nouveau jeu » : le dessin dans un rond clair, le nom, une phrase, puis « J'ai compris » en bas. */
+/* « Nouveau jeu » : le dessin dans un rond clair, le nom, une phrase, puis « J'ai compris » juste dessous. */
 .intro-carte {
   align-items: center;
   padding: 1.5rem 1rem;
@@ -1343,10 +1357,6 @@ button {
 .intro-dessin .icone {
   width: 60px;
   height: 60px;
-}
-
-.intro-bas {
-  margin-top: auto;
 }
 
 /* Relier : l'en-tête resserré pendant le jeu (la croix, la barre et « Passer ce jeu » sur une rangée, marges
@@ -1378,6 +1388,11 @@ button {
 
 .seance-relier .carte-seance {
   gap: var(--espace-2);
+}
+
+/* Tout relié : le bravo et « Suivant » prennent la place du jeu, au milieu de la hauteur, loin du bord du bas. */
+.seance-relier .retour {
+  margin-block: auto;
 }
 
 /* Les deux colonnes : anglais à gauche, français à droite, un passage entre elles pour les traits (réduit à la
@@ -1721,7 +1736,6 @@ button {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  margin-top: auto;
   scroll-margin-top: var(--conversation-haut);
   scroll-margin-bottom: var(--espace-3);
 }
@@ -1762,7 +1776,6 @@ button {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  margin-top: auto;
 }
 
 /* « Continuer » au second plan (une conversation est proposée) : son titre et sa flèche restent sur une ligne. */

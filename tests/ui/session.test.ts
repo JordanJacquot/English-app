@@ -10,6 +10,7 @@ import { memoryStore, type MemoryStore } from '../helpers/memory-store';
 import { seeded } from '../helpers/rng';
 import { spellCard } from '../../src/core/exercises';
 import { fr } from '../../src/ui/dom';
+import { setAutoNextDelays } from '../../src/ui/screens/session';
 import { T } from '../../src/ui/texts';
 
 const TODAY = '2026-12-01';
@@ -28,11 +29,15 @@ beforeEach(() => {
   root = document.getElementById('app')!;
   voice = fakeVoice();
   store = memoryStore();
+  // Après une bonne réponse, la suite vient seule : sans attente ici (les délais sont vérifiés dans
+  // auto-next.test.ts).
+  setAutoNextDelays(0, 0);
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
   setVisibility('visible');
+  setAutoNextDelays();
 });
 
 function item(id: string): Item {
@@ -176,17 +181,28 @@ async function answerShown(right = true): Promise<void> {
   }
 }
 
+/**
+ * Passe à la carte suivante : par « Suivant » s'il est proposé (découvrir, réponse pas tout à fait juste), sinon la
+ * séance y passe seule (bonne réponse). `card` : la carte répondue, pour ne jamais toucher le « Suivant » de la
+ * suivante si elle est déjà là.
+ */
+async function moveOn(card = root.querySelector('[data-carte]')): Promise<void> {
+  if (root.querySelector('[data-carte]') === card) findButton('Suivant')?.click();
+  await flush();
+}
+
 /** Mène la séance au bout en répondant juste ; renvoie les cartes vues. */
 async function playToEnd(right: (n: number) => boolean = () => true): Promise<string[]> {
   const seen: string[] = [];
   for (let n = 0; n < 100 && !onDone(); n++) {
     const c = shown();
     if (!c) throw new Error('aucune carte affichée');
+    const body = root.querySelector('[data-carte]');
     seen.push(`${c.type}:${c.item?.id}`);
     await answerShown(right(n));
-    if (c.type === 'speak' && !findButton('Suivant')) await answerShown(right(n));
-    button('Suivant').click();
-    await flush();
+    // Dire pas compris : un second essai.
+    if (c.type === 'speak' && !right(n)) await answerShown(false);
+    await moveOn(body);
   }
   return seen;
 }
@@ -244,7 +260,8 @@ describe('séance', () => {
     expect(root.querySelector('.etat-faux')).toBeNull();
     const message = root.querySelector('[aria-live="polite"]')!.textContent ?? '';
     expect(T.session.right.some((m) => message.includes(m))).toBe(true);
-    button('Suivant').click();
+    // Pas de « Suivant » : la séance passe seule à la suite.
+    expect(findButton('Suivant')).toBeUndefined();
     await flush();
     expect(onDone()).toBe(true);
   });
@@ -256,10 +273,8 @@ describe('séance', () => {
     choice('Au revoir').click();
     expect(root.querySelector('.etat-faux')).toBeNull();
     expect(root.textContent).not.toContain('Pas tout à fait');
-    // Deux appuis sur « Suivant » ne sautent rien non plus.
-    const next = button('Suivant');
-    next.click();
-    next.click();
+    // Le second appui ne saute rien non plus : la suite vient une fois.
+    expect(findButton('Suivant')).toBeUndefined();
     await flush();
     expect(onDone()).toBe(true);
     expect((await loadProgress(store)).items[HELLO.id].level).toBe(3);
@@ -319,8 +334,7 @@ describe('séance', () => {
     await open([card('recognize', HELLO), noScreen, game], base);
     expect(shown()?.type).toBe('recognize');
     choice(fr(HELLO.fr)).click();
-    button('Suivant').click();
-    await flush();
+    await moveOn();
     // Les jeux ont maintenant leur écran : celui-ci est passé, il compte comme fait.
     expect(shown()?.type).toBe('match');
     button(T.games.skip).click();
@@ -387,8 +401,7 @@ describe('séance', () => {
       // Une erreur sur la deuxième carte : la file s'allonge, l'avancement brut recule.
       await answerShown(n !== 1);
       widths.push(barWidth());
-      button('Suivant').click();
-      await flush();
+      await moveOn();
       if (!onDone()) widths.push(barWidth());
     }
     expect(onDone()).toBe(true);
@@ -446,8 +459,9 @@ describe('les cartes', () => {
     button('Valider').click();
     expect(choice('Hello').classList.contains('etat-juste')).toBe(true);
     expect(choiceButtons().every((b) => b.disabled)).toBe(true);
-    button('Suivant').click();
+    expect(findButton('Suivant')).toBeUndefined();
     await flush();
+    expect(onDone()).toBe(true);
     expect((await loadProgress(store)).items[HELLO.id].level).toBe(5);
   });
 
@@ -471,8 +485,9 @@ describe('les cartes', () => {
     expect(button('Valider').disabled).toBe(false);
     button('Valider').click();
     expect(root.querySelector('.phrase-ordre.etat-juste')).not.toBeNull();
-    button('Suivant').click();
+    expect(findButton('Suivant')).toBeUndefined();
     await flush();
+    expect(onDone()).toBe(true);
     expect((await loadProgress(store)).items[HOW.id].level).toBe(4);
   });
 
@@ -557,7 +572,9 @@ describe('répéter au micro', () => {
     expect((await loadProgress(store)).items).toEqual(base.items);
   });
 
-  it('phrase reconnue : « Bien dit ! » et « Suivant »', async () => {
+  it('phrase reconnue : « Bien dit ! », sans « Suivant », puis la suite', async () => {
+    // Les délais de l'appli : le bravo reste le temps de le lire.
+    setAutoNextDelays();
     await open([card('speak', HELLO)], learned());
     voice.heard.push(['hello']);
     button('Parler').click();
@@ -565,7 +582,12 @@ describe('répéter au micro', () => {
     expect(button('Parler').disabled).toBe(true);
     await flush();
     expect(root.textContent).toContain(T.cards.spokeWell);
-    expect(findButton('Suivant')).toBeDefined();
+    expect(findButton('Suivant')).toBeUndefined();
+    expect(onDone()).toBe(false);
+    // Un appui sur la carte n'attend pas la fin du délai.
+    root.querySelector<HTMLElement>('[data-carte]')!.click();
+    await flush();
+    expect(onDone()).toBe(true);
   });
 
   it('reconnaissance impossible (null) au premier essai : aucun message, les cartes à dire sont retirées', async () => {
@@ -937,9 +959,9 @@ describe('dessin de la séance', () => {
       expect(shown()).toEqual({ type: c.type, item: c.item });
       expect(surtitle(), `${c.type}:${c.item.id}`).toBe(title);
       seen.push(title);
+      const body = root.querySelector('[data-carte]');
       await answerShown(true);
-      button('Suivant').click();
-      await flush();
+      await moveOn(body);
     }
     expect(onDone()).toBe(true);
     expect(seen).toHaveLength(8);
@@ -968,15 +990,14 @@ describe('dessin de la séance', () => {
     expect(root.querySelectorAll('[data-carte] .choix svg[data-icone="check"]')).toHaveLength(1);
   });
 
-  it('le retour est un bandeau qui contient le message et « Suivant »', async () => {
+  it('le retour est un bandeau : le message seul quand c’est juste, avec « Suivant » quand ce ne l’est pas', async () => {
     await open([card('recognize', HELLO), card('recognize', FINE)], learnedAll());
     choice('Bonjour').click();
     let band = root.querySelector<HTMLElement>('[data-carte] .bandeau')!;
     expect(band.classList.contains('etat-juste')).toBe(true);
     expect(T.session.right.some((m) => (band.textContent ?? '').includes(m))).toBe(true);
-    expect(band.contains(button('Suivant'))).toBe(true);
+    expect(findButton('Suivant')).toBeUndefined();
     expect(band.closest('[aria-live="polite"]')).not.toBeNull();
-    button('Suivant').click();
     await flush();
 
     choice('Bonjour').click();
@@ -991,20 +1012,25 @@ describe('dessin de la séance', () => {
     expect(last.compareDocumentPosition(band) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('remettre dans l’ordre et dire : le retour est aussi un bandeau avec « Suivant »', async () => {
+  it('remettre dans l’ordre et dire : le retour est aussi un bandeau, sans « Suivant » quand c’est juste', async () => {
+    // Les délais de l'appli : le bandeau reste le temps de le regarder ; un appui sur la carte fait passer.
+    setAutoNextDelays();
     await open([card('order', HOW), card('speak', HELLO)], learnedAll());
     await answerShown(true);
     let band = root.querySelector<HTMLElement>('[data-carte] .bandeau')!;
     expect(band.classList.contains('etat-juste')).toBe(true);
-    expect(band.contains(button('Suivant'))).toBe(true);
-    button('Suivant').click();
+    expect(findButton('Suivant')).toBeUndefined();
+    root.querySelector<HTMLElement>('[data-carte]')!.click();
     await flush();
 
     await answerShown(true);
     band = root.querySelector<HTMLElement>('[data-carte] .bandeau')!;
     expect(band.classList.contains('etat-juste')).toBe(true);
     expect(band.textContent).toContain(T.cards.spokeWell);
-    expect(band.contains(button('Suivant'))).toBe(true);
+    expect(findButton('Suivant')).toBeUndefined();
+    root.querySelector<HTMLElement>('[data-carte]')!.click();
+    await flush();
+    expect(onDone()).toBe(true);
   });
 
   it('dire : le micro montre qu’il écoute, puis ne le montre plus', async () => {

@@ -13,6 +13,7 @@ import {
   soundButton,
   surtitle,
   wordCard,
+  type AutoNext,
 } from './parts';
 
 /**
@@ -26,6 +27,7 @@ export function render(
   card: Card,
   onAnswer: (correct: boolean) => void,
   onNext: () => void,
+  autoNext: AutoNext,
 ): void {
   const { item } = card;
   const target = spellTarget(item);
@@ -77,7 +79,7 @@ export function render(
     validate.remove();
     skip.remove();
     onAnswer(correct);
-    showResult(app, zone, correct, item, onNext);
+    showResult(app, zone, correct, item, onNext, autoNext);
   });
 
   function draw(): void {

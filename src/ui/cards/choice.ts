@@ -2,7 +2,17 @@ import type { Card } from '../../core/session';
 import type { App } from '../app';
 import { button, el, fr } from '../dom';
 import { T } from '../texts';
-import { feedbackZone, listenRow, markRight, say, showResult, soundButton, surtitle, wordCard } from './parts';
+import {
+  feedbackZone,
+  listenRow,
+  markRight,
+  say,
+  showResult,
+  soundButton,
+  surtitle,
+  wordCard,
+  type AutoNext,
+} from './parts';
 
 /**
  * Les trois cartes à choix. Reconnaître : l'anglais affiché et dit. Écouter : l'anglais dit, caché. Pour les deux,
@@ -15,6 +25,7 @@ export function render(
   card: Card,
   onAnswer: (correct: boolean) => void,
   onNext: () => void,
+  autoNext: AutoNext,
 ): void {
   const { item } = card;
   const translate = card.type === 'translate';
@@ -53,7 +64,7 @@ export function render(
     });
     validate?.remove();
     onAnswer(correct);
-    showResult(app, zone, correct, item, onNext);
+    showResult(app, zone, correct, item, onNext, autoNext);
   }
 
   const question =

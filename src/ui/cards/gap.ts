@@ -8,12 +8,13 @@ import {
   feedbackZone,
   listenRow,
   markRight,
-  say,
+  sayThen,
   showResult,
   skipLink,
   soundButton,
   surtitle,
   wordCard,
+  type AutoNext,
 } from './parts';
 
 /**
@@ -26,6 +27,7 @@ export function render(
   card: Card,
   onAnswer: (correct: boolean) => void,
   onNext: () => void,
+  autoNext: AutoNext,
 ): void {
   const { item } = card;
   const answer = gapAnswer(card);
@@ -68,9 +70,10 @@ export function render(
     slot.replaceWith(el('span', { class: 'mot-trouve', text: answer }));
     words.append(listenRow(soundButton(app, item.en)));
     onAnswer(correct);
-    // Fausse, showResult dit la phrase ; juste, on la dit ici : elle est dite une fois dans les deux cas.
-    if (correct) say(app, item.en);
-    showResult(app, zone, correct, item, onNext);
+    // Fausse, showResult dit la phrase ; juste, on la dit ici : elle est dite une fois dans les deux cas. Juste, la
+    // séance la laisse finir avant de passer à la suite.
+    const speech = correct ? sayThen(app, item.en) : undefined;
+    showResult(app, zone, correct, item, onNext, autoNext, speech);
   }
 
   root.append(surtitle(T.cards.titles.gap), words, el('div', { class: 'reponses' }, choices), skip, zone);

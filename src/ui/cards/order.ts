@@ -4,7 +4,7 @@ import type { Card } from '../../core/session';
 import type { App } from '../app';
 import { button, el, fr } from '../dom';
 import { T } from '../texts';
-import { feedbackZone, showResult, surtitle, wordCard } from './parts';
+import { feedbackZone, showResult, surtitle, wordCard, type AutoNext } from './parts';
 
 /** Les mots mélangés ; jamais dans le bon ordre dès le départ (s'il y en a au moins deux). */
 function mixed(words: string[], app: App): string[] {
@@ -20,6 +20,7 @@ export function render(
   card: Card,
   onAnswer: (correct: boolean) => void,
   onNext: () => void,
+  autoNext: AutoNext,
 ): void {
   const { item } = card;
   const words = tokens(item);
@@ -39,7 +40,7 @@ export function render(
     sentence.classList.add(correct ? 'etat-juste' : 'etat-faux');
     validate.remove();
     onAnswer(correct);
-    showResult(app, zone, correct, item, onNext);
+    showResult(app, zone, correct, item, onNext, autoNext);
   });
 
   function wordButton(pos: number, onTap: () => void): HTMLButtonElement {

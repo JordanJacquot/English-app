@@ -4,7 +4,7 @@ import type { App } from '../app';
 import { button, el, fr } from '../dom';
 import { icon } from '../icons';
 import { T } from '../texts';
-import { band, feedbackZone, listenRow, showNext, soundButton, surtitle, wordCard } from './parts';
+import { band, feedbackZone, listenRow, showNext, soundButton, surtitle, wordCard, type AutoNext } from './parts';
 
 /** Essais au micro avant de passer à la suite, quoi qu'il arrive. */
 const ATTEMPTS = 2;
@@ -19,8 +19,9 @@ const REPLAY_MAX = 4_000;
 export const MIC_UNAVAILABLE = 'micro-indisponible';
 
 /**
- * Dire : elle touche le micro et répète. Réussi : « Bien dit ! ». Raté : « Presque, écoute encore », le modèle est
- * redit, un second essai. Ensuite « Suivant ». Dire ne pénalise jamais : la carte compte toujours comme réussie.
+ * Dire : elle touche le micro et répète. Réussi : « Bien dit ! », et la séance passe seule à la suite. Raté :
+ * « Presque, écoute encore », le modèle est redit, un second essai ; raté encore, le modèle redit et « Suivant ».
+ * Dire ne pénalise jamais : la carte compte toujours comme réussie.
  */
 export function render(
   app: App,
@@ -28,6 +29,7 @@ export function render(
   card: Card,
   onAnswer: (correct: boolean) => void,
   onNext: () => void,
+  autoNext: AutoNext,
 ): void {
   const { item } = card;
   const zone = feedbackZone();
@@ -68,10 +70,13 @@ export function render(
       const shown = band(ok, ok ? T.cards.spokeWell : T.cards.spokeAlmost);
       zone.replaceChildren(shown);
       if (ok || attempts >= ATTEMPTS) {
-        if (!ok) void replay();
         mic.remove();
         onAnswer(true);
-        showNext(shown, onNext);
+        if (ok) autoNext();
+        else {
+          void replay();
+          showNext(shown, onNext);
+        }
       } else {
         // Le micro revient seulement une fois le modèle redit, pour ne pas entendre la voix du téléphone.
         await replay();

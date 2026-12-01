@@ -14,6 +14,7 @@ import {
   soundButton,
   surtitle,
   wordCard,
+  type AutoNext,
 } from './parts';
 
 /**
@@ -26,6 +27,7 @@ export function render(
   card: Card,
   onAnswer: (correct: boolean) => void,
   onNext: () => void,
+  autoNext: AutoNext,
 ): void {
   const { item } = card;
   const zone = feedbackZone();
@@ -56,7 +58,12 @@ export function render(
     ]);
     const shown = band(correct, correct ? pick(T.session.right, app.rng) : T.session.wrong, [reminder]);
     zone.replaceChildren(shown);
-    if (!correct) say(app, item.en);
+    // Juste : la séance passe seule à la suite. Pas tout à fait : la traduction dite, « Suivant » pour la lire.
+    if (correct) {
+      autoNext();
+      return;
+    }
+    say(app, item.en);
     showNext(shown, onNext);
   }
 
