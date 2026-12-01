@@ -58,6 +58,38 @@ export const T = {
     right: ['Bravo !', 'Très bien !', "C'est ça !", 'Parfait !', 'Bien joué !', 'Exact !'],
     /** Message après une réponse fausse : neutre, sans reproche. */
     wrong: 'Pas tout à fait',
+    /** Étiquette de la croix (bouton sans texte). */
+    close: 'Arrêter la séance',
+    /** Étiquette de la barre de progression. */
+    progress: 'Avancement de la séance',
+    cantSpeak: 'Je ne peux pas parler maintenant',
+  },
+
+  cards: {
+    /** Pictogrammes des boutons ; le sens est donné par les étiquettes ci-dessous. */
+    icons: {
+      close: '✕',
+      listen: '🔊',
+      slow: '🐢',
+      mic: '🎤',
+    },
+    listen: 'Écouter',
+    slow: 'Écouter lentement',
+    listenAgain: 'Réécouter',
+    mic: 'Parler',
+    next: 'Suivant',
+    validate: 'Valider',
+    recognizeAsk: 'Que veut dire :',
+    listenAsk: 'Écoute, puis choisis ce que ça veut dire.',
+    translateAsk: 'Comment dire en anglais :',
+    orderAsk: 'Touche les mots dans le bon ordre.',
+    orderSentence: 'Ta phrase',
+    orderWords: 'Les mots à placer',
+    speakAsk: 'Touche le micro et répète.',
+    rightAnswer: 'La bonne réponse :',
+    listening: "Je t'écoute",
+    spokeWell: 'Bien dit !',
+    spokeAlmost: 'Presque, écoute encore',
   },
 
   done: {
@@ -70,5 +102,11 @@ export const T = {
       "Super travail aujourd'hui !",
       "Quel beau moment d'anglais !",
     ],
+    newToday: 'Ce que tu as découvert :',
+    /** Quand tout le programme vient d'être fini. */
+    programDone: 'Tu as découvert tous les mots du programme ! Tu peux continuer à les revoir quand tu veux.',
+    continue: 'Continuer',
+    stop: "C'est bon pour aujourd'hui",
+    listenTo: (en: string): string => `Écouter « ${en} »`,
   },
 } as const;

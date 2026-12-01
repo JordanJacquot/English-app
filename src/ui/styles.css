@@ -27,6 +27,24 @@
     .barre              barre de progression : un <div class="barre"> contenant un <div> dont la largeur
                         (style.width en %) montre l'avancée
     .compteurs, .compteur, .bravo   éléments de l'accueil
+    .bouton-icone       bouton carré avec seulement une .icone (étiquette d'accessibilité obligatoire)
+    .icone              pictogramme dans un bouton
+
+  Séance (écran .seance) et cartes :
+    .seance-haut        rangée du haut : .barre puis la croix .fermer
+    .carte-seance       avec .carte : le corps de la carte (data-carte = type, data-element = élément)
+    .vedette            le texte principal de la carte, en très gros (anglais, ou français à traduire)
+    .francais, .prononciation, .consigne   traduction, aide à la prononciation, consigne courte
+    .rangee-ecoute      rangée des boutons d'écoute ; .bouton-ecoute : bouton icône et texte
+    .reponses           colonne des .choix d'une carte à choix
+    .retour             zone du message après une réponse (aria-live) ; .message : le message
+    .aide-reponse, .reponse-en   « La bonne réponse : » et l'anglais montré après une erreur
+    .bouton-suivant     avec .bouton : bouton plein « Suivant » ou « Valider » (grisé quand inactif)
+    .phrase-ordre, .banque, .mot   carte à remettre dans l'ordre : la phrase, les mots à placer, un mot
+    .micro              gros bouton rond du micro
+
+  Fin de séance (écran .fin) :
+    .nouveautes, .nouveaute, .nouveaute-textes, .nouveaute-en   la liste de ce qu'elle a découvert
 */
 
 :root {
@@ -299,4 +317,234 @@ p {
 
 .aide-voix:empty {
   display: none;
+}
+
+/* Boutons à pictogramme */
+
+.bouton:disabled {
+  cursor: default;
+}
+
+.bouton-icone {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  min-width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 2px solid var(--accent);
+  border-radius: var(--rayon);
+  background: var(--surface);
+  color: var(--accent-fonce);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.icone {
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+/* Séance */
+
+.seance {
+  gap: var(--espace-3);
+}
+
+.seance-haut {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-3);
+}
+
+.seance-haut .barre {
+  flex: 1 1 auto;
+}
+
+.fermer {
+  border-color: var(--bord);
+  color: var(--texte-doux);
+}
+
+.carte-seance {
+  flex: 1 1 auto;
+  align-items: stretch;
+  text-align: center;
+}
+
+.vedette {
+  font-size: 1.8rem;
+  line-height: 1.2;
+  font-weight: 700;
+}
+
+.francais {
+  font-size: 1.2rem;
+}
+
+.prononciation {
+  color: var(--texte-doux);
+  font-style: italic;
+}
+
+.consigne {
+  color: var(--texte-doux);
+}
+
+.rangee-ecoute {
+  display: flex;
+  justify-content: center;
+  gap: var(--espace-2);
+}
+
+.bouton-ecoute {
+  flex: 1 1 auto;
+  flex-direction: row;
+  gap: var(--espace-2);
+  width: auto;
+}
+
+.reponses {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-2);
+}
+
+.choix:disabled {
+  border-color: var(--bord);
+  color: var(--texte-doux);
+}
+
+.choix.etat-juste:disabled {
+  border-color: var(--juste);
+  color: var(--juste);
+}
+
+.choix.etat-faux:disabled {
+  border-color: var(--faux);
+  color: var(--faux);
+}
+
+.retour {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-3);
+}
+
+.retour:empty {
+  display: none;
+}
+
+.message {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-1);
+  padding: var(--espace-3);
+  border: 2px solid var(--bord);
+  border-radius: var(--rayon);
+  font-weight: 600;
+}
+
+.aide-reponse {
+  font-weight: 400;
+}
+
+.reponse-en {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.bouton-suivant {
+  background: var(--accent);
+  color: var(--sur-accent);
+  font-size: 1.1rem;
+}
+
+.bouton-suivant:active {
+  background: var(--accent-fonce);
+}
+
+.bouton-suivant:disabled {
+  border-color: var(--bord);
+  background: var(--bord);
+  color: var(--texte-doux);
+}
+
+.phrase-ordre,
+.banque {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--espace-2);
+  min-height: calc(56px + 2 * var(--espace-2));
+  padding: var(--espace-2);
+  border-radius: var(--rayon);
+}
+
+.phrase-ordre {
+  border: 2px dashed var(--bord);
+}
+
+.phrase-ordre.etat-juste,
+.phrase-ordre.etat-faux {
+  border-style: solid;
+}
+
+.mot {
+  width: auto;
+  max-width: 100%;
+}
+
+.mot:disabled {
+  color: inherit;
+  border-color: currentColor;
+}
+
+.micro {
+  align-self: center;
+  width: 6rem;
+  height: 6rem;
+  min-height: 6rem;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--sur-accent);
+}
+
+.micro .icone {
+  font-size: 2.4rem;
+}
+
+.micro:disabled {
+  border-color: var(--bord);
+  background: var(--bord);
+}
+
+/* Fin de séance */
+
+.nouveautes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nouveaute {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-3);
+}
+
+.nouveaute-textes {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.nouveaute-en {
+  font-weight: 700;
 }

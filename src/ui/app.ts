@@ -7,7 +7,9 @@ import { exitApp, onBackButton } from '../platform/back';
 import type { Voice } from '../platform/voice';
 import { button, el } from './dom';
 import { T } from './texts';
+import * as done from './screens/done';
 import * as home from './screens/home';
+import * as session from './screens/session';
 import * as settings from './screens/settings';
 
 export interface App {
@@ -55,8 +57,8 @@ function renderSoon(app: App, root: HTMLElement): void {
 /** Un écran par nom : pour brancher un écran, importer son module et remplacer sa ligne. */
 const SCREENS: { [N in ScreenName]: RenderScreen<N> } = {
   home: home.render,
-  session: renderSoon,
-  done: renderSoon,
+  session: session.render,
+  done: done.render,
   more: renderSoon,
   words: renderSoon,
   settings: settings.render,

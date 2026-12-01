@@ -1,0 +1,555 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { startApp, type App } from '../../src/ui/app';
+import { emptyProgress, loadProgress, saveProgress, type Progress } from '../../src/core/progress';
+import type { Card, CardType, SessionPlan } from '../../src/core/session';
+import type { ItemState } from '../../src/core/srs';
+import { allLessons, findItem, tokens } from '../../src/content';
+import type { Item } from '../../src/content/types';
+import { fakeVoice, type FakeVoice } from '../helpers/fake-voice';
+import { memoryStore, type MemoryStore } from '../helpers/memory-store';
+import { seeded } from '../helpers/rng';
+
+const TODAY = '2026-12-01';
+const now = () => new Date(2026, 11, 1, 10, 0, 0);
+
+let root: HTMLElement;
+let voice: FakeVoice;
+let store: MemoryStore;
+
+beforeEach(() => {
+  document.documentElement.className = '';
+  document.body.innerHTML = '<div id="app"></div>';
+  root = document.getElementById('app')!;
+  voice = fakeVoice();
+  store = memoryStore();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  setVisibility('visible');
+});
+
+function item(id: string): Item {
+  const found = findItem(id);
+  if (!found) throw new Error(`élément inconnu : ${id}`);
+  return found;
+}
+
+const HELLO = item('t1-l1-hello');
+const GOODBYE = item('t1-l1-goodbye');
+const FINE = item('t1-l1-fine');
+const HOW = item('t1-l1-how-are-you');
+
+/** Une carte ; les choix sont la bonne réponse suivie de celles de deux autres éléments. */
+function card(type: CardType, it: Item): Card {
+  const others = [HELLO, GOODBYE, FINE, HOW].filter((o) => o.id !== it.id).slice(0, 2);
+  let choices: string[] = [];
+  if (type === 'recognize' || type === 'listen') choices = [it.fr, ...others.map((o) => o.fr)];
+  if (type === 'translate') choices = [it.en, ...others.map((o) => o.en)];
+  return { type, item: it, choices };
+}
+
+function plan(cards: Card[], kind: SessionPlan['kind'] = 'daily'): SessionPlan {
+  return { kind, scored: kind !== 'review', lessonId: null, cards };
+}
+
+/** Un élément déjà appris, à revoir aujourd'hui. */
+const dueState = (level: ItemState['level']): ItemState => ({ level, due: TODAY, known: false });
+
+async function start(p?: Progress): Promise<App> {
+  if (p) await saveProgress(store, p);
+  return startApp(root, { voice, store, rng: seeded(1), now });
+}
+
+async function open(cards: Card[], p?: Progress, kind: SessionPlan['kind'] = 'daily'): Promise<App> {
+  const app = await start(p);
+  app.go({ name: 'session', plan: plan(cards, kind) });
+  await flush();
+  return app;
+}
+
+/** Laisse passer les promesses en attente (enregistrement, voix). */
+async function flush(): Promise<void> {
+  for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+}
+
+function buttons(): HTMLButtonElement[] {
+  return [...root.querySelectorAll('button')];
+}
+
+function findButton(text: string): HTMLButtonElement | undefined {
+  return buttons().find((b) => (b.textContent ?? '').trim() === text || b.getAttribute('aria-label') === text);
+}
+
+function button(text: string): HTMLButtonElement {
+  const b = findButton(text);
+  if (!b) throw new Error(`pas de bouton « ${text} » : ${buttons().map((x) => x.textContent).join(' | ')}`);
+  return b;
+}
+
+/** La carte affichée : son type et son élément. */
+function shown(): { type: CardType; item: Item } | null {
+  const c = root.querySelector<HTMLElement>('[data-carte]');
+  if (!c) return null;
+  return { type: c.dataset.carte as CardType, item: item(c.dataset.element!) };
+}
+
+function choiceButtons(): HTMLButtonElement[] {
+  return [...root.querySelectorAll<HTMLButtonElement>('[data-carte] .choix')];
+}
+
+function choice(text: string): HTMLButtonElement {
+  const b = choiceButtons().find((x) => x.textContent === text);
+  if (!b) throw new Error(`pas de choix « ${text} »`);
+  return b;
+}
+
+function onDone(): boolean {
+  return root.querySelector('.ecran.fin') !== null;
+}
+
+function onHome(): boolean {
+  return root.querySelector('.ecran.accueil') !== null;
+}
+
+function barWidth(): number {
+  const inner = root.querySelector<HTMLElement>('.barre > div');
+  if (!inner) throw new Error('pas de barre');
+  return parseFloat(inner.style.width);
+}
+
+/** Répond à la carte affichée (juste ou faux), sans passer à la suivante. */
+async function answerShown(right = true): Promise<void> {
+  const c = shown()!;
+  const it = c.item;
+  switch (c.type) {
+    case 'discover':
+      return;
+    case 'recognize':
+    case 'listen': {
+      const target = right ? it.fr : choiceButtons().find((b) => b.textContent !== it.fr)!.textContent!;
+      choice(target).click();
+      return;
+    }
+    case 'translate': {
+      const target = right ? it.en : choiceButtons().find((b) => b.textContent !== it.en)!.textContent!;
+      choice(target).click();
+      button('Valider').click();
+      return;
+    }
+    case 'order': {
+      const words = tokens(it);
+      const order = right ? words : [...words].reverse();
+      for (const w of order) {
+        const b = [...root.querySelectorAll<HTMLButtonElement>('.banque .mot')].find((x) => x.textContent === w)!;
+        b.click();
+      }
+      button('Valider').click();
+      return;
+    }
+    case 'speak':
+      voice.heard.push(right ? [it.en] : []);
+      button('Parler').click();
+      await flush();
+      return;
+  }
+}
+
+/** Mène la séance au bout en répondant juste ; renvoie les cartes vues. */
+async function playToEnd(right: (n: number) => boolean = () => true): Promise<string[]> {
+  const seen: string[] = [];
+  for (let n = 0; n < 100 && !onDone(); n++) {
+    const c = shown();
+    if (!c) throw new Error('aucune carte affichée');
+    seen.push(`${c.type}:${c.item.id}`);
+    await answerShown(right(n));
+    if (c.type === 'speak' && !findButton('Suivant')) await answerShown(right(n));
+    button('Suivant').click();
+    await flush();
+  }
+  return seen;
+}
+
+function setVisibility(state: 'visible' | 'hidden'): void {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+  document.dispatchEvent(new Event('visibilitychange'));
+}
+
+describe('séance', () => {
+  it('une séance de 3 cartes menée au bout enregistre la progression et arrive sur la fin', async () => {
+    const app = await open([card('discover', HELLO), card('recognize', HELLO), card('listen', HELLO)]);
+    const seen = await playToEnd();
+    expect(seen).toEqual(['discover:t1-l1-hello', 'recognize:t1-l1-hello', 'listen:t1-l1-hello']);
+    expect(onDone()).toBe(true);
+    const saved = await loadProgress(store);
+    expect(saved.items[HELLO.id]).toEqual({ level: 1, due: '2026-12-02', known: false });
+    expect(saved.lastDailyDone).toBe(TODAY);
+    expect(saved.daysVisited).toEqual([TODAY]);
+    expect(app.progress).toEqual(saved);
+    // Les nouveautés du jour, avec un bouton pour les écouter.
+    expect(root.textContent).toContain('Hello');
+    expect(root.textContent).toContain('Bonjour');
+    voice.calls = [];
+    button('Écouter « Hello »').click();
+    expect(voice.spoken()).toEqual(['Hello']);
+  });
+
+  it('une mauvaise réponse montre la bonne, la dit, et la carte revient plus tard', async () => {
+    const base = { ...emptyProgress(), items: { [HELLO.id]: dueState(3), [FINE.id]: dueState(3) } };
+    await open([card('recognize', HELLO), card('recognize', FINE)], base);
+    voice.calls = [];
+    choice('Au revoir').click();
+    expect(choice('Au revoir').classList.contains('etat-faux')).toBe(true);
+    expect(choice('Bonjour').classList.contains('etat-juste')).toBe(true);
+    expect(choiceButtons().every((b) => b.disabled)).toBe(true);
+    expect(root.textContent).toContain('Pas tout à fait');
+    expect(root.textContent).toContain('La bonne réponse');
+    expect(voice.spoken()).toContain('Hello');
+    expect(document.activeElement).toBe(button('Suivant'));
+
+    button('Suivant').click();
+    await flush();
+    const seen = await playToEnd();
+    expect(seen).toEqual(['recognize:t1-l1-fine', 'recognize:t1-l1-hello']);
+    const saved = await loadProgress(store);
+    expect(saved.items[HELLO.id].level).toBe(1);
+    expect(saved.items[FINE.id].level).toBe(4);
+  });
+
+  it('une bonne réponse : un message court, la bonne réponse en vert, pas de retour de la carte', async () => {
+    await open([card('recognize', HELLO)], { ...emptyProgress(), items: { [HELLO.id]: dueState(2) } });
+    choice('Bonjour').click();
+    expect(choice('Bonjour').classList.contains('etat-juste')).toBe(true);
+    expect(root.querySelector('.etat-faux')).toBeNull();
+    const message = root.querySelector('[aria-live="polite"]')!.textContent ?? '';
+    expect(['Bravo !', 'Très bien !', "C'est ça !", 'Parfait !', 'Bien joué !', 'Exact !'].some((m) => message.includes(m))).toBe(true);
+    button('Suivant').click();
+    await flush();
+    expect(onDone()).toBe(true);
+  });
+
+  it('deux appuis rapides sur deux réponses différentes : seul le premier compte', async () => {
+    const base = { ...emptyProgress(), items: { [HELLO.id]: dueState(2) } };
+    await open([card('recognize', HELLO)], base);
+    choice('Bonjour').click();
+    choice('Au revoir').click();
+    expect(root.querySelector('.etat-faux')).toBeNull();
+    expect(root.textContent).not.toContain('Pas tout à fait');
+    // Deux appuis sur « Suivant » ne sautent rien non plus.
+    const next = button('Suivant');
+    next.click();
+    next.click();
+    await flush();
+    expect(onDone()).toBe(true);
+    expect((await loadProgress(store)).items[HELLO.id].level).toBe(3);
+  });
+
+  it("séance sans carte ouverte par erreur : retour direct à l'accueil", async () => {
+    await open([]);
+    expect(onHome()).toBe(true);
+  });
+
+  it('la barre de progression ne recule jamais, même quand une carte ratée revient', async () => {
+    const base = { ...emptyProgress(), items: { [HELLO.id]: dueState(3), [FINE.id]: dueState(3) } };
+    await open([card('recognize', HELLO), card('recognize', FINE), card('listen', FINE)], base);
+    const widths = [barWidth()];
+    const bar = root.querySelector('.barre')!;
+    expect(bar.getAttribute('aria-label')).toBe('Avancement de la séance');
+    for (let n = 0; n < 10 && !onDone(); n++) {
+      // Une erreur sur la deuxième carte : la file s'allonge, l'avancement brut recule.
+      await answerShown(n !== 1);
+      widths.push(barWidth());
+      button('Suivant').click();
+      await flush();
+      if (!onDone()) widths.push(barWidth());
+    }
+    expect(onDone()).toBe(true);
+    for (let i = 1; i < widths.length; i++) expect(widths[i]).toBeGreaterThanOrEqual(widths[i - 1]);
+  });
+});
+
+describe('les cartes', () => {
+  it('découvrir : anglais, français, aide, son tout seul à la vitesse réglée, tortue toujours lente', async () => {
+    const p = emptyProgress();
+    p.settings.slowVoice = false;
+    await open([card('discover', HELLO)], p);
+    expect(root.textContent).toContain('Hello');
+    expect(root.textContent).toContain('Bonjour');
+    expect(root.textContent).toContain(HELLO.say);
+    expect(voice.calls).toContainEqual({ method: 'speak', text: 'Hello', slow: false });
+    voice.calls = [];
+    button('Écouter lentement').click();
+    button('Écouter').click();
+    expect(voice.calls).toEqual([
+      { method: 'speak', text: 'Hello', slow: true },
+      { method: 'speak', text: 'Hello', slow: false },
+    ]);
+  });
+
+  it('voix lente réglée : le son de la carte part lentement', async () => {
+    const p = emptyProgress();
+    p.settings.slowVoice = true;
+    await open([card('discover', HELLO)], p);
+    expect(voice.calls).toContainEqual({ method: 'speak', text: 'Hello', slow: true });
+  });
+
+  it("écouter : l'anglais est dit mais pas affiché, « Réécouter » le redit", async () => {
+    await open([card('listen', HELLO)], { ...emptyProgress(), items: { [HELLO.id]: dueState(3) } });
+    expect(voice.spoken()).toEqual(['Hello']);
+    const body = root.querySelector('[data-carte]')!;
+    expect(body.textContent).not.toContain('Hello');
+    expect(root.textContent).not.toContain(HELLO.say);
+    button('Réécouter').click();
+    expect(voice.spoken()).toEqual(['Hello', 'Hello']);
+  });
+
+  it('traduire : un premier appui choisit et lit, « Valider » confirme', async () => {
+    await open([card('translate', HELLO)], { ...emptyProgress(), items: { [HELLO.id]: dueState(4) } });
+    expect(root.textContent).toContain('Bonjour');
+    expect(voice.spoken()).toEqual([]);
+    expect(button('Valider').disabled).toBe(true);
+    choice('Goodbye').click();
+    expect(voice.spoken()).toEqual(['Goodbye']);
+    expect(choice('Goodbye').getAttribute('aria-pressed')).toBe('true');
+    expect(findButton('Suivant')).toBeUndefined();
+    choice('Hello').click();
+    expect(voice.spoken()).toEqual(['Goodbye', 'Hello']);
+    expect(choice('Goodbye').getAttribute('aria-pressed')).toBe('false');
+    button('Valider').click();
+    expect(choice('Hello').classList.contains('etat-juste')).toBe(true);
+    expect(choiceButtons().every((b) => b.disabled)).toBe(true);
+    button('Suivant').click();
+    await flush();
+    expect((await loadProgress(store)).items[HELLO.id].level).toBe(5);
+  });
+
+  it('remettre dans l’ordre : les mots montent et redescendent, « Valider » quand tout est monté', async () => {
+    await open([card('order', HOW)], { ...emptyProgress(), items: { [HOW.id]: dueState(3) } });
+    const words = tokens(HOW);
+    const bank = () => [...root.querySelectorAll<HTMLButtonElement>('.banque .mot')].map((b) => b.textContent);
+    const placed = () => [...root.querySelectorAll<HTMLButtonElement>('.phrase-ordre .mot')].map((b) => b.textContent);
+    expect([...bank()].sort()).toEqual([...words].sort());
+    expect(bank()).not.toEqual(words);
+    expect(button('Valider').disabled).toBe(true);
+
+    const tap = (zone: string, w: string) =>
+      [...root.querySelectorAll<HTMLButtonElement>(`${zone} .mot`)].find((b) => b.textContent === w)!.click();
+    tap('.banque', words[1]);
+    expect(placed()).toEqual([words[1]]);
+    tap('.phrase-ordre', words[1]);
+    expect(placed()).toEqual([]);
+    for (const w of words) tap('.banque', w);
+    expect(placed()).toEqual(words);
+    expect(button('Valider').disabled).toBe(false);
+    button('Valider').click();
+    expect(root.querySelector('.phrase-ordre.etat-juste')).not.toBeNull();
+    button('Suivant').click();
+    await flush();
+    expect((await loadProgress(store)).items[HOW.id].level).toBe(4);
+  });
+
+  it('remettre dans l’ordre, faux : la bonne phrase est montrée et dite', async () => {
+    await open([card('order', HOW)], { ...emptyProgress(), items: { [HOW.id]: dueState(3) } });
+    voice.calls = [];
+    await answerShown(false);
+    expect(root.querySelector('.phrase-ordre.etat-faux')).not.toBeNull();
+    expect(root.textContent).toContain('Pas tout à fait');
+    expect(voice.spoken()).toEqual([HOW.en]);
+  });
+});
+
+describe('répéter au micro', () => {
+  const learned = (): Progress => ({ ...emptyProgress(), items: { [HELLO.id]: { level: 2, due: '2026-12-05', known: false } } });
+
+  it('canListen() faux : aucune carte à dire, la séance se termine normalement', async () => {
+    voice.listening = false;
+    await open([card('discover', HELLO), card('speak', HELLO), card('discover', GOODBYE), card('speak', GOODBYE)]);
+    const seen = await playToEnd();
+    expect(seen).toEqual(['discover:t1-l1-hello', 'discover:t1-l1-goodbye']);
+    expect(root.querySelector('.micro')).toBeNull();
+    expect(onDone()).toBe(true);
+    expect(voice.calls.filter((c) => c.method === 'canListen')).toHaveLength(1);
+    expect(voice.calls.some((c) => c.method === 'listen')).toBe(false);
+  });
+
+  it('canListen() faux et la carte à dire en premier : on passe sans message', async () => {
+    voice.listening = false;
+    await open([card('speak', HELLO)], learned());
+    expect(onDone()).toBe(true);
+  });
+
+  it('rien entendu deux fois : « Presque, écoute encore », le modèle redit, puis « Suivant » ; aucun niveau ne change', async () => {
+    const base = learned();
+    await open([card('speak', HELLO)], base);
+    expect(root.textContent).toContain('Hello');
+    expect(root.textContent).toContain('Bonjour');
+    expect(root.textContent).toContain(HELLO.say);
+    voice.calls = [];
+    await answerShown(false);
+    expect(root.textContent).toContain('Presque, écoute encore');
+    expect(voice.spoken()).toEqual(['Hello']);
+    expect(findButton('Suivant')).toBeUndefined();
+    expect(button('Parler').disabled).toBe(false);
+    await answerShown(false);
+    expect(voice.calls.filter((c) => c.method === 'listen')).toHaveLength(2);
+    button('Suivant').click();
+    await flush();
+    expect(onDone()).toBe(true);
+    expect((await loadProgress(store)).items).toEqual(base.items);
+  });
+
+  it('phrase reconnue : « Bien dit ! » et « Suivant »', async () => {
+    await open([card('speak', HELLO)], learned());
+    voice.heard.push(['hello']);
+    button('Parler').click();
+    expect(root.textContent).toContain("Je t'écoute");
+    expect(button('Parler').disabled).toBe(true);
+    await flush();
+    expect(root.textContent).toContain('Bien dit !');
+    expect(findButton('Suivant')).toBeDefined();
+  });
+
+  it('« Je ne peux pas parler maintenant » saute toutes les cartes à dire', async () => {
+    await open([card('speak', HELLO), card('discover', GOODBYE), card('speak', GOODBYE)], learned());
+    button('Je ne peux pas parler maintenant').click();
+    await flush();
+    const seen = await playToEnd();
+    expect(seen).toEqual(['discover:t1-l1-goodbye']);
+    expect(voice.calls.filter((c) => c.method === 'canListen')).toHaveLength(1);
+  });
+});
+
+describe('sans voix', () => {
+  it('speak ne fait rien et hasEnglishVoice() est faux : la séance se termine normalement', async () => {
+    voice.englishVoice = false;
+    voice.speak = () => new Promise<void>(() => {});
+    const base = { ...emptyProgress(), items: { [FINE.id]: dueState(2) } };
+    await open(
+      [card('discover', HELLO), card('recognize', HELLO), card('listen', FINE), card('translate', HELLO), card('order', HOW)],
+      { ...base, items: { ...base.items, [HOW.id]: dueState(3) } },
+    );
+    await playToEnd();
+    expect(onDone()).toBe(true);
+    expect((await loadProgress(store)).items[HELLO.id]).toBeDefined();
+  });
+});
+
+describe('arrêter en cours', () => {
+  const cards = () => [card('discover', HELLO), card('discover', GOODBYE), card('recognize', HELLO), card('recognize', GOODBYE)];
+
+  it.each(['croix', 'retour'])('%s à mi-séance : nouveautés gardées, lastDailyDone inchangé, accueil', async (how) => {
+    const app = await open(cards());
+    button('Suivant').click();
+    await flush();
+    button('Suivant').click();
+    await flush();
+    expect(shown()!.type).toBe('recognize');
+    if (how === 'croix') button('Arrêter la séance').click();
+    else app.back();
+    await flush();
+    expect(onHome()).toBe(true);
+    const saved = await loadProgress(store);
+    expect(Object.keys(saved.items).sort()).toEqual([GOODBYE.id, HELLO.id].sort());
+    expect(saved.lastDailyDone).toBeNull();
+    expect(voice.calls.at(-1)).toEqual({ method: 'stop' });
+  });
+
+  it('mise en arrière-plan deux fois puis fin : même progression que sans', async () => {
+    const base = { ...emptyProgress(), items: { [FINE.id]: dueState(2) } };
+    const run = async (hide: boolean): Promise<Progress> => {
+      document.body.innerHTML = '<div id="app"></div>';
+      root = document.getElementById('app')!;
+      store = memoryStore();
+      voice = fakeVoice();
+      await open([card('discover', HELLO), card('recognize', FINE), card('recognize', HELLO)], base);
+      button('Suivant').click();
+      await flush();
+      if (hide) {
+        setVisibility('hidden');
+        await flush();
+        const partial = await loadProgress(store);
+        expect(partial.items[HELLO.id]).toBeDefined();
+        expect(partial.lastDailyDone).toBeNull();
+        expect(shown()!.item.id).toBe(FINE.id);
+        setVisibility('visible');
+        setVisibility('hidden');
+        await flush();
+        setVisibility('visible');
+      }
+      await playToEnd((n) => n !== 0);
+      return loadProgress(store);
+    };
+    const plain = await run(false);
+    const hidden = await run(true);
+    expect(hidden).toEqual(plain);
+    expect(hidden.lastDailyDone).toBe(TODAY);
+    expect(hidden.items[FINE.id].level).toBe(1);
+  });
+
+  it("après avoir quitté la séance, la mise en arrière-plan n'enregistre plus rien", async () => {
+    await open(cards());
+    button('Suivant').click();
+    await flush();
+    button('Arrêter la séance').click();
+    await flush();
+    const set = vi.spyOn(store, 'set');
+    setVisibility('hidden');
+    await flush();
+    expect(set).not.toHaveBeenCalled();
+  });
+});
+
+describe('écran de fin', () => {
+  it('révision seule : félicitations sans liste, « Continuer » lance une séance du jour', async () => {
+    const app = await open([card('recognize', HELLO)], { ...emptyProgress(), items: { [HELLO.id]: dueState(2) } });
+    await playToEnd();
+    expect(root.querySelector('.nouveautes')).toBeNull();
+    expect(root.querySelector('.titre')!.textContent).not.toBe('');
+    const go = vi.spyOn(app, 'go').mockImplementation(() => {});
+    button('Continuer').click();
+    const screen = go.mock.calls[0][0];
+    expect(screen.name).toBe('session');
+    if (screen.name === 'session') expect(screen.plan.kind).toBe('daily');
+  });
+
+  it("« C'est bon pour aujourd'hui » ramène à l'accueil", async () => {
+    await open([card('discover', HELLO)]);
+    await playToEnd();
+    button("C'est bon pour aujourd'hui").click();
+    expect(onHome()).toBe(true);
+  });
+
+  it('après une leçon, « Continuer » ouvre la leçon suivante', async () => {
+    const lessons = allLessons();
+    const first = lessons[0];
+    const app = await open(first.items.map((it) => card('discover', it)), undefined, 'lesson');
+    await playToEnd();
+    expect(root.querySelectorAll('.nouveautes li')).toHaveLength(first.items.length);
+    const go = vi.spyOn(app, 'go').mockImplementation(() => {});
+    button('Continuer').click();
+    const screen = go.mock.calls[0][0];
+    expect(screen.name).toBe('session');
+    if (screen.name !== 'session') return;
+    expect(screen.plan.kind).toBe('lesson');
+    expect(screen.plan.lessonId).toBe(lessons[1].id);
+  });
+
+  it('tout le programme vient d’être fini : un message particulier', async () => {
+    const lessons = allLessons();
+    const all = lessons.flatMap((l) => l.items);
+    const last = all[all.length - 1];
+    const p = emptyProgress();
+    for (const it of all) if (it.id !== last.id) p.items[it.id] = { level: 2, due: '2027-01-01', known: false };
+    p.lessonsDone = lessons.slice(0, -1).map((l) => l.id);
+    await open([card('discover', last)], p);
+    await playToEnd();
+    expect(root.textContent).toContain('Tu as découvert tous les mots du programme');
+    expect(findButton('Continuer')).toBeDefined();
+  });
+
+  it('séance ordinaire : pas de message de programme fini', async () => {
+    await open([card('discover', HELLO)]);
+    await playToEnd();
+    expect(root.textContent).not.toContain('tous les mots du programme');
+  });
+});

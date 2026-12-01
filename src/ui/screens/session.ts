@@ -1,0 +1,170 @@
+import type { Item } from '../../content/types';
+import { applySession } from '../../core/apply';
+import { answer, currentCard, dropSpeak, next, ratio, startRunner, type RunnerState } from '../../core/runner';
+import type { Card, CardType } from '../../core/session';
+import type { App, ScreenOf } from '../app';
+import { button, el } from '../dom';
+import { T } from '../texts';
+import * as choice from '../cards/choice';
+import * as discover from '../cards/discover';
+import * as order from '../cards/order';
+import * as speak from '../cards/speak';
+
+type RenderCard = (
+  app: App,
+  root: HTMLElement,
+  card: Card,
+  onAnswer: (correct: boolean) => void,
+  onNext: () => void,
+) => void;
+
+const CARDS: Record<CardType, RenderCard> = {
+  discover: discover.render,
+  recognize: choice.render,
+  listen: choice.render,
+  translate: choice.render,
+  order: order.render,
+  speak: speak.render,
+};
+
+/**
+ * Mène une séance : barre de progression et croix en haut, une carte à la fois. Tout enregistrement se calcule depuis
+ * `base`, la progression au début de la séance, pour ne jamais rien compter deux fois.
+ */
+export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>): void {
+  const { plan } = screen;
+  if (plan.cards.length === 0) {
+    app.go({ name: 'home' });
+    return;
+  }
+
+  const base = app.progress;
+  let state: RunnerState = startRunner(plan);
+  let shownRatio = 0;
+  /** Change à chaque carte : les appuis venus d'une carte déjà quittée sont ignorés. */
+  let cardToken = 0;
+  let speakChecked = false;
+
+  const fill = el('div');
+  const bar = el(
+    'div',
+    {
+      class: 'barre',
+      attrs: { role: 'progressbar', 'aria-label': T.session.progress, 'aria-valuemin': '0', 'aria-valuemax': '100' },
+    },
+    [fill],
+  );
+  const closeButton = button(
+    { class: 'bouton-icone fermer', attrs: { 'aria-label': T.session.close } },
+    () => close(),
+    [el('span', { class: 'icone', text: T.cards.icons.close, attrs: { 'aria-hidden': 'true' } })],
+  );
+  let body = el('section', { class: 'carte carte-seance' });
+  const main = el('main', { class: 'ecran seance' }, [el('header', { class: 'seance-haut' }, [bar, closeButton]), body]);
+
+  const save = (finished: boolean): Promise<void> =>
+    app.save(applySession(base, plan, state.results, app.today(), finished));
+
+  function onVisibility(): void {
+    if (!main.isConnected) {
+      document.removeEventListener('visibilitychange', onVisibility);
+      return;
+    }
+    if (document.visibilityState === 'hidden') void save(false);
+  }
+
+  /** Quitte l'écran : plus de son, plus d'écoute de la mise en arrière-plan. */
+  function leave(): void {
+    cardToken++;
+    document.removeEventListener('visibilitychange', onVisibility);
+    void app.voice.stop();
+  }
+
+  function close(): void {
+    leave();
+    void save(false);
+    app.go({ name: 'home' });
+  }
+
+  function finish(): void {
+    leave();
+    const final = applySession(base, plan, state.results, app.today(), true);
+    const newItems: Item[] = [];
+    for (const c of plan.cards) {
+      const id = c.item.id;
+      if (base.items[id] === undefined && final.items[id] !== undefined && !newItems.some((i) => i.id === id)) {
+        newItems.push(c.item);
+      }
+    }
+    void app.save(final);
+    app.go({ name: 'done', plan, newItems });
+  }
+
+  function drawBar(): void {
+    shownRatio = Math.max(shownRatio, ratio(state));
+    const percent = Math.round(shownRatio * 100);
+    fill.style.width = `${percent}%`;
+    bar.setAttribute('aria-valuenow', String(percent));
+  }
+
+  /** Après un changement de file : la fin, ou la carte courante. */
+  function proceed(): void {
+    if (state.done) finish();
+    else showCard();
+  }
+
+  function showCard(): void {
+    const token = ++cardToken;
+    drawBar();
+    const card = currentCard(state)!;
+    const fresh = el('section', { class: 'carte carte-seance' });
+    body.replaceWith(fresh);
+    body = fresh;
+
+    if (card.type === 'speak' && !speakChecked) {
+      // Au premier « Dire » : sans micro utilisable, on retire ces cartes sans rien dire.
+      speakChecked = true;
+      void app.voice.canListen().then((ok) => {
+        if (token !== cardToken) return;
+        if (ok) showCard();
+        else {
+          state = dropSpeak(state);
+          proceed();
+        }
+      });
+      return;
+    }
+
+    body.dataset.carte = card.type;
+    body.dataset.element = card.item.id;
+    const onAnswer = (correct: boolean): void => {
+      if (token !== cardToken || state.answered) return;
+      state = answer(state, correct);
+      drawBar();
+    };
+    const onNext = (): void => {
+      if (token !== cardToken || !state.answered) return;
+      void app.voice.stop();
+      state = next(state);
+      proceed();
+    };
+    CARDS[card.type](app, body, card, onAnswer, onNext);
+
+    if (card.type === 'speak') {
+      const skip = button({ class: 'lien', text: T.session.cantSpeak }, () => {
+        if (token !== cardToken) return;
+        const wasAnswered = state.answered;
+        void app.voice.stop();
+        state = dropSpeak(state);
+        if (wasAnswered) skip.remove();
+        else proceed();
+      });
+      body.append(skip);
+    }
+  }
+
+  app.onBack = close;
+  document.addEventListener('visibilitychange', onVisibility);
+  root.append(main);
+  showCard();
+}
