@@ -1,0 +1,70 @@
+name: Publication
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx cap sync android
+
+      - name: Préparer la clé de signature
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "Le secret KEYSTORE_BASE64 est absent." >&2
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/english-app.p12"
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/english-app.p12" >> "$GITHUB_ENV"
+
+      - name: Construire l'APK signé
+        working-directory: android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          VERSION_NAME="${GITHUB_REF_NAME#v}"
+          chmod +x ./gradlew
+          ./gradlew assembleRelease \
+            -PAPP_VERSION_NAME="$VERSION_NAME" \
+            -PAPP_VERSION_CODE="${{ github.run_number }}"
+
+      - name: Vérifier la signature et nommer le fichier
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          test -f "$APK"
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          "$APKSIGNER" verify "$APK"
+          cp "$APK" "English-${GITHUB_REF_NAME}.apk"
+
+      - name: Créer la version GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          FLAGS=""
+          case "$GITHUB_REF_NAME" in
+            *-essai*) FLAGS="--prerelease" ;;
+          esac
+          gh release create "$GITHUB_REF_NAME" "English-${GITHUB_REF_NAME}.apk" \
+            --title "$GITHUB_REF_NAME" --generate-notes $FLAGS
