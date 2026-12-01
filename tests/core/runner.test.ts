@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest';
+import {
+  HARD_CAP,
+  answer,
+  currentCard,
+  dropSpeak,
+  next,
+  ratio,
+  startRunner,
+  type RunnerState,
+} from '../../src/core/runner';
+import type { Card, CardType, SessionKind, SessionPlan } from '../../src/core/session';
+import type { Item } from '../../src/content/types';
+
+const item = (n: number): Item => ({ id: `i${n}`, en: `word${n}`, fr: `mot${n}`, say: `word${n}`, kind: 'word' });
+const card = (n: number, type: CardType): Card => ({ type, item: item(n), choices: [] });
+const plan = (cards: Card[], kind: SessionKind = 'lesson'): SessionPlan => ({
+  kind,
+  scored: true,
+  lessonId: null,
+  cards,
+});
+
+function play(s: RunnerState, outcomes: (c: Card) => boolean): RunnerState {
+  let guard = 0;
+  while (!s.done && guard++ < 200) {
+    const c = currentCard(s)!;
+    s = next(answer(s, outcomes(c)));
+  }
+  return s;
+}
+
+describe('déroulé', () => {
+  it('parcourt toute la séance sans erreur', () => {
+    let s = startRunner(plan([card(1, 'discover'), card(2, 'recognize'), card(3, 'listen')]));
+    expect(s.shown).toBe(1);
+    expect(ratio(s)).toBe(0);
+    s = play(s, () => true);
+    expect(s.done).toBe(true);
+    expect(ratio(s)).toBe(1);
+    expect(s.results).toHaveLength(3);
+    expect(currentCard(s)).toBeNull();
+  });
+
+  it('une séance vide est finie tout de suite', () => {
+    const s = startRunner(plan([]));
+    expect(s.done).toBe(true);
+    expect(ratio(s)).toBe(1);
+    expect(s.shown).toBe(0);
+  });
+
+  it('une carte discover est toujours juste', () => {
+    const s = answer(startRunner(plan([card(1, 'discover')])), false);
+    expect(s.results).toEqual([{ itemId: 'i1', type: 'discover', correct: true }]);
+  });
+
+  it('ignore un second answer sur la même carte', () => {
+    const s0 = startRunner(plan([card(1, 'recognize')]));
+    const s1 = answer(s0, false);
+    const s2 = answer(s1, true);
+    expect(s2).toBe(s1);
+    expect(s2.results).toEqual([{ itemId: 'i1', type: 'recognize', correct: false }]);
+  });
+
+  it('ignore next avant answer et answer une fois fini', () => {
+    const s0 = startRunner(plan([card(1, 'recognize')]));
+    expect(next(s0)).toBe(s0);
+    const fin = play(s0, () => true);
+    expect(answer(fin, true)).toBe(fin);
+    expect(next(fin)).toBe(fin);
+  });
+
+  it('remet une carte ratée une seule fois, résultat du premier essai', () => {
+    let s = startRunner(plan([card(1, 'recognize'), card(2, 'recognize')]));
+    s = next(answer(s, false));
+    expect(s.queue).toHaveLength(3);
+    s = next(answer(s, true));
+    expect(currentCard(s)?.item.id).toBe('i1');
+    s = next(answer(s, false));
+    expect(s.queue).toHaveLength(3);
+    expect(s.done).toBe(true);
+    expect(s.results).toEqual([
+      { itemId: 'i1', type: 'recognize', correct: false },
+      { itemId: 'i2', type: 'recognize', correct: true },
+    ]);
+  });
+
+  it('une carte remise puis réussie garde le premier résultat faux', () => {
+    let essais = 0;
+    const s = play(startRunner(plan([card(1, 'translate')])), () => ++essais > 1);
+    expect(essais).toBe(2);
+    expect(s.results).toEqual([{ itemId: 'i1', type: 'translate', correct: false }]);
+  });
+
+  it('ne remet jamais discover ni speak', () => {
+    let s = startRunner(plan([card(1, 'speak')]));
+    s = answer(s, false);
+    expect(s.queue).toHaveLength(1);
+  });
+
+  it('remet listen et order', () => {
+    for (const t of ['listen', 'order'] as const) {
+      const s = answer(startRunner(plan([card(1, t)])), false);
+      expect(s.queue).toHaveLength(2);
+    }
+  });
+
+  it('plafonne à 20 cartes en séance du jour avec 16 cartes toutes ratées', () => {
+    const cards = Array.from({ length: 16 }, (_, n) => card(n, 'recognize'));
+    const s = play(startRunner(plan(cards, 'daily')), () => false);
+    expect(HARD_CAP).toBe(20);
+    expect(s.shown).toBe(20);
+    expect(s.queue).toHaveLength(20);
+    expect(s.results).toHaveLength(16);
+  });
+
+  it('plafonne aussi en révision, mais pas en leçon', () => {
+    const cards = Array.from({ length: 16 }, (_, n) => card(n, 'recognize'));
+    expect(play(startRunner(plan(cards, 'review')), () => false).shown).toBe(20);
+    expect(play(startRunner(plan(cards, 'lesson')), () => false).shown).toBe(32);
+  });
+
+  it('dropSpeak retire les cartes speak restantes', () => {
+    let s = startRunner(plan([card(1, 'recognize'), card(2, 'speak'), card(3, 'speak')]));
+    s = dropSpeak(s);
+    expect(s.queue.map((c) => c.type)).toEqual(['recognize']);
+    s = next(answer(s, true));
+    expect(s.done).toBe(true);
+  });
+
+  it('dropSpeak sur la carte speak courante passe à la suivante', () => {
+    let s = startRunner(plan([card(1, 'speak'), card(2, 'speak')]));
+    s = dropSpeak(s);
+    expect(s.done).toBe(true);
+    expect(s.results).toHaveLength(0);
+    let t = startRunner(plan([card(1, 'recognize'), card(2, 'speak')]));
+    t = next(answer(t, true));
+    expect(currentCard(t)?.type).toBe('speak');
+    t = dropSpeak(t);
+    expect(t.done).toBe(true);
+  });
+
+  it('ratio progresse avec les cartes terminées', () => {
+    let s = startRunner(plan([card(1, 'discover'), card(2, 'discover')]));
+    s = next(answer(s, true));
+    expect(ratio(s)).toBe(0.5);
+  });
+
+  it('ne modifie jamais l état reçu', () => {
+    const s0 = startRunner(plan([card(1, 'recognize'), card(2, 'speak')]));
+    const copy = JSON.stringify(s0);
+    const s1 = answer(s0, false);
+    const s2 = next(s1);
+    dropSpeak(s2);
+    next(s0);
+    expect(JSON.stringify(s0)).toBe(copy);
+    expect(s1.queue).not.toBe(s0.queue);
+    expect(s1.results).not.toBe(s0.results);
+  });
+});
