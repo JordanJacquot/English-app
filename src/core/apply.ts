@@ -2,10 +2,8 @@ import { allLessons } from '../content';
 import type { Day } from './dates';
 import type { Progress } from './progress';
 import { firstSeen, isDue, review, type ItemState } from './srs';
-import type { CardResult, CardType, SessionPlan } from './session';
-
-/** Les cartes qui ne comptent jamais dans la note d'un élément. */
-const UNSCORED: readonly CardType[] = ['discover', 'speak'];
+import { UNSCORED } from './exercises';
+import type { CardResult, SessionPlan } from './session';
 
 /**
  * Reporte les résultats d'une séance. Fonction pure, toujours calculée depuis `base` (la progression au début de
@@ -54,5 +52,7 @@ export function applySession(
     // La révision libre du programme fini tient lieu de séance du jour ; une leçon refaite, non.
     lastDailyDone: finished && plan.kind !== 'lesson' ? today : base.lastDailyDone,
     settings: { ...base.settings },
+    seenIntros: [...base.seenIntros],
+    dialoguesDone: [...base.dialoguesDone],
   };
 }

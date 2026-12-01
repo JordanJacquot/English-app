@@ -6,6 +6,7 @@ import {
   dropSpeak,
   next,
   ratio,
+  skipCard,
   startRunner,
   type RunnerState,
 } from '../../src/core/runner';
@@ -105,6 +106,35 @@ describe('déroulé', () => {
     }
   });
 
+  it('remet une fois vrai ou faux, mot manquant et épeler, comme reconnaître', () => {
+    for (const t of ['truefalse', 'gap', 'spell'] as const) {
+      let s = startRunner(plan([card(1, t), card(2, 'recognize')]));
+      s = next(answer(s, false));
+      expect(s.queue.map((c) => c.type)).toEqual([t, 'recognize', t]);
+      s = play(s, (c) => c.type === 'recognize');
+      expect(s.shown).toBe(3);
+      expect(s.results).toEqual([
+        { itemId: 'i1', type: t, correct: false },
+        { itemId: 'i2', type: 'recognize', correct: true },
+      ]);
+    }
+  });
+
+  it('les nouvelles cartes notées respectent aussi le plafond de 20', () => {
+    const types = ['truefalse', 'gap', 'spell'] as const;
+    const cards = Array.from({ length: 16 }, (_, n) => card(n, types[n % 3]));
+    expect(play(startRunner(plan(cards, 'daily')), () => false).shown).toBe(HARD_CAP);
+  });
+
+  it('un jeu n’est jamais remis et compte toujours comme réussi', () => {
+    for (const t of ['match', 'memory'] as const) {
+      const s = answer(startRunner(plan([card(1, t)], 'daily')), false);
+      expect(s.queue).toHaveLength(1);
+      expect(s.results).toEqual([{ itemId: 'i1', type: t, correct: true }]);
+      expect(next(s).done).toBe(true);
+    }
+  });
+
   it('plafonne à 20 cartes en séance du jour avec 16 cartes toutes ratées', () => {
     const cards = Array.from({ length: 16 }, (_, n) => card(n, 'recognize'));
     const s = play(startRunner(plan(cards, 'daily')), () => false);
@@ -118,6 +148,30 @@ describe('déroulé', () => {
     const cards = Array.from({ length: 16 }, (_, n) => card(n, 'recognize'));
     expect(play(startRunner(plan(cards, 'review')), () => false).shown).toBe(20);
     expect(play(startRunner(plan(cards, 'lesson')), () => false).shown).toBe(32);
+  });
+
+  it('skipCard retire la carte courante sans résultat ni remise', () => {
+    let s = startRunner(plan([card(1, 'recognize'), card(2, 'gap'), card(3, 'recognize')], 'daily'));
+    s = next(answer(s, true));
+    expect(currentCard(s)?.item.id).toBe('i2');
+    s = skipCard(s);
+    expect(s.queue.map((c) => c.item.id)).toEqual(['i1', 'i3']);
+    expect(currentCard(s)?.item.id).toBe('i3');
+    expect(s.answered).toBe(false);
+    expect(s.results).toEqual([{ itemId: 'i1', type: 'recognize', correct: true }]);
+    s = next(answer(s, true));
+    expect(s.done).toBe(true);
+    expect(s.results.map((r) => r.itemId)).toEqual(['i1', 'i3']);
+  });
+
+  it('skipCard sur la dernière carte finit la séance ; sans effet après la réponse ou à la fin', () => {
+    const last = skipCard(startRunner(plan([card(1, 'spell')])));
+    expect(last.done).toBe(true);
+    expect(last.results).toEqual([]);
+    expect(ratio(last)).toBe(1);
+    const answered = answer(startRunner(plan([card(1, 'spell'), card(2, 'gap')])), false);
+    expect(skipCard(answered)).toBe(answered);
+    expect(skipCard(last)).toBe(last);
   });
 
   it('dropSpeak retire les cartes speak restantes', () => {

@@ -19,6 +19,9 @@ import { addDays, type Day } from '../../src/core/dates';
 import { emptyProgress, type Progress } from '../../src/core/progress';
 import type { ItemState } from '../../src/core/srs';
 import { seeded } from '../helpers/rng';
+import { PLAN_DAY, planStates, planText } from '../helpers/plan-states';
+import { canSpell, gapAnswer, gapCard, spellTarget } from '../../src/core/exercises';
+import { plansBefore } from '../helpers/plans-avant';
 
 const today: Day = '2026-12-01';
 const lessons = allLessons();
@@ -458,5 +461,137 @@ describe('annonce de la séance du jour', () => {
     expect(preview.lessonIndex).toBe(0);
     expect(preview.lessonSeen).toBe(0);
     expect(preview.lessonSize).toBe(0);
+  });
+});
+
+describe('nouveaux exercices dans la séance du jour', () => {
+  const ALL: CardType[] = ['truefalse', 'gap', 'spell', 'match', 'memory'];
+  const GAMES: CardType[] = ['match', 'memory'];
+  const isGame = (c: Card): boolean => GAMES.includes(c.type);
+  const key = (c: Card): string => `${c.type}:${c.item.id}`;
+
+  it('liste par défaut : exactement la séance d’avant ces exercices, mêmes cartes, même ordre', () => {
+    expect(Object.keys(plansBefore)).toHaveLength(18);
+    for (const [name, p] of Object.entries(planStates())) {
+      for (const seed of [1, 2, 3]) {
+        expect(planText(planDaily(p, PLAN_DAY, seeded(seed))), `${name} ${seed}`).toEqual(plansBefore[`${name} ${seed}`]);
+        expect(planText(planDaily(p, PLAN_DAY, seeded(seed), [])), `${name} ${seed}`).toEqual(
+          plansBefore[`${name} ${seed}`],
+        );
+      }
+    }
+  });
+
+  it('la carte d’une révision selon le niveau, avec tous les exercices ouverts', () => {
+    const seen = new Set<string>();
+    for (const item of programItems) {
+      const gap = gapCard(item, seeded(1)) !== null;
+      for (const level of [1, 2, 3, 4, 5] as const) {
+        let allowed: CardType[];
+        if (level <= 2) allowed = ['recognize', 'truefalse'];
+        else if (item.kind === 'phrase') allowed = level === 3 && gap ? ['gap'] : ['order'];
+        else if (level === 3) allowed = ['listen'];
+        else allowed = canSpell(item) ? ['translate', 'spell'] : ['translate'];
+        for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+          const p = emptyProgress();
+          p.items[item.id] = state(level, today);
+          const card = planDaily(p, today, seeded(seed), ALL).cards[0];
+          expect(card.item.id).toBe(item.id);
+          expect(allowed, `${item.id} niveau ${level}`).toContain(card.type);
+          seen.add(`${item.kind} ${level} ${card.type}`);
+          if (card.type === 'truefalse') expect(card.choices).toHaveLength(1);
+          if (card.type === 'gap') {
+            expect(card.choices).toHaveLength(3);
+            expect(card.choices).toContain(gapAnswer(card));
+          }
+          if (card.type === 'spell') expect(card.choices).toHaveLength(spellTarget(item).length + 2);
+        }
+      }
+    }
+    // Les deux tirages possibles arrivent vraiment.
+    for (const k of ['word 1 recognize', 'word 1 truefalse', 'phrase 2 truefalse', 'phrase 3 gap', 'phrase 3 order']) {
+      expect(seen).toContain(k);
+    }
+    for (const k of ['word 4 translate', 'word 4 spell', 'word 5 spell', 'phrase 4 order']) expect(seen).toContain(k);
+  });
+
+  it('le jeu du jour en dernier, une seule fois, et la séance hors jeu garde ses éléments et ses limites', () => {
+    for (const [name, p] of Object.entries(planStates())) {
+      for (const seed of [1, 2, 3, 4]) {
+        const plan = planDaily(p, PLAN_DAY, seeded(seed), ALL);
+        const before = planDaily(p, PLAN_DAY, seeded(seed));
+        const games = plan.cards.filter(isGame);
+        expect(games.length, name).toBeLessThanOrEqual(1);
+        if (games.length === 1) expect(plan.cards.at(-1)).toBe(games[0]);
+        const rest = plan.cards.filter((c) => !isGame(c));
+        expect(ids(rest), name).toEqual(ids(before.cards));
+        expect(rest.map((c) => c.type === 'discover' || c.type === 'speak')).toEqual(
+          before.cards.map((c) => c.type === 'discover' || c.type === 'speak'),
+        );
+        expect({ ...plan, cards: [] }).toEqual({ ...before, cards: [] });
+        expect(count(rest, 'discover')).toBeLessThanOrEqual(MAX_NEW);
+        expect(rest.filter((c) => c.type !== 'speak').length).toBeLessThanOrEqual(PLANNED_CARDS);
+        expect(new Set(plan.cards.map(key)).size).toBe(plan.cards.length);
+      }
+    }
+  });
+
+  it('un jeu dès 8 éléments appris, en séance du jour comme en révision libre', () => {
+    const states = planStates();
+    for (const name of ['absence', 'mélange', 'fini']) {
+      const plan = planDaily(states[name], PLAN_DAY, seeded(1), ALL);
+      expect(isGame(plan.cards.at(-1)!), name).toBe(true);
+    }
+    expect(planDaily(emptyProgress(), today, seeded(1), ALL).cards.some(isGame)).toBe(false);
+    const seven = emptyProgress();
+    programItems.slice(0, 7).forEach((item) => (seven.items[item.id] = state(1, today)));
+    expect(planDaily(seven, today, seeded(1), ALL).cards.some(isGame)).toBe(false);
+  });
+
+  it('les jeux alternent selon le rang du jour, le même toute la journée', () => {
+    const p = planStates()['mélange'];
+    const game = (visited: Day[]): CardType => {
+      const q = { ...p, daysVisited: visited };
+      return planDaily(q, PLAN_DAY, seeded(1), ALL).cards.at(-1)!.type;
+    };
+    expect(game([])).toBe('match');
+    expect(game([PLAN_DAY])).toBe('match');
+    expect(game(['2026-11-30'])).toBe('memory');
+    expect(game(['2026-11-30', PLAN_DAY])).toBe('memory');
+    expect(game(['2026-11-29', '2026-11-30'])).toBe('match');
+  });
+
+  it('les mots du jeu viennent d’abord de la séance', () => {
+    const p = planStates()['mélange'];
+    const plan = planDaily(p, PLAN_DAY, seeded(2), ALL);
+    const game = plan.cards.at(-1)!;
+    const inSession = new Set(plan.cards.filter((c) => !isGame(c)).map((c) => c.item.id));
+    const sessionWords = programItems.filter((i) => inSession.has(i.id) && i.kind === 'word' && i.en.length <= 16);
+    const fromSession = game.group!.filter((i) => inSession.has(i.id)).length;
+    expect(fromSession).toBe(Math.min(game.group!.length, sessionWords.length));
+  });
+
+  it('seuls les exercices ouverts apparaissent', () => {
+    for (const [name, p] of Object.entries(planStates())) {
+      const plan = planDaily(p, PLAN_DAY, seeded(1), ['truefalse']);
+      for (const c of plan.cards) expect(['gap', 'spell', 'match', 'memory'], name).not.toContain(c.type);
+    }
+  });
+
+  it('un seul jeu ouvert : c’est lui, même le jour de l’autre', () => {
+    const p = planStates()['mélange'];
+    for (const visited of [[], ['2026-11-30']] as Day[][]) {
+      const q = { ...p, daysVisited: visited };
+      expect(planDaily(q, PLAN_DAY, seeded(1), ['match']).cards.at(-1)!.type).toBe('match');
+      expect(planDaily(q, PLAN_DAY, seeded(1), ['memory']).cards.at(-1)!.type).toBe('memory');
+      expect(planDaily(q, PLAN_DAY, seeded(1), ['truefalse', 'gap', 'spell']).cards.some(isGame)).toBe(false);
+    }
+  });
+
+  it('une leçon entière n’a pas de jeu', () => {
+    const p = planStates()['mélange'];
+    const lesson = currentLesson(p)!;
+    const plan = planLesson(p, lesson.id, seeded(1));
+    expect(plan.cards.some(isGame)).toBe(false);
   });
 });

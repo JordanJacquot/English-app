@@ -298,6 +298,21 @@ describe('séance', () => {
     expect(french).toContain(' ?');
   });
 
+  it('une carte sans écran ne bloque rien : notée, elle est retirée sans résultat ; un jeu compte comme fait', async () => {
+    const base = { ...emptyProgress(), items: { [HELLO.id]: dueState(2), [FINE.id]: dueState(4) } };
+    const game: Card = { type: 'match', item: GOODBYE, choices: [], group: [GOODBYE, HELLO] };
+    await open([card('recognize', HELLO), { type: 'spell', item: FINE, choices: [] }, game], base);
+    expect(shown()?.type).toBe('recognize');
+    choice(fr(HELLO.fr)).click();
+    button('Suivant').click();
+    await flush();
+    expect(onDone()).toBe(true);
+    const saved = await loadProgress(store);
+    expect(saved.items[HELLO.id].level).toBe(3);
+    expect(saved.items[FINE.id]).toEqual(dueState(4));
+    expect(saved.items[GOODBYE.id]).toBeUndefined();
+  });
+
   it("séance sans carte ouverte par erreur : retour direct à l'accueil", async () => {
     await open([]);
     expect(onHome()).toBe(true);

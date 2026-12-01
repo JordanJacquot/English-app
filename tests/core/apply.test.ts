@@ -83,6 +83,61 @@ describe('report des résultats', () => {
     expect(both.items[id].level).toBe(4);
   });
 
+  it('un jeu raté ne change aucun niveau, seul ou avec une autre carte', () => {
+    for (const type of ['match', 'memory'] as const) {
+      const base = oneDue(3);
+      const plan = planDaily(base, today, seeded(1));
+      const id = programItems[0].id;
+      const out = applySession(base, plan, [{ itemId: id, type, correct: false }], today, true);
+      expect(out.items[id]).toEqual(base.items[id]);
+      const both = applySession(
+        base,
+        plan,
+        [
+          { itemId: id, type, correct: false },
+          { itemId: id, type: 'listen', correct: true },
+        ],
+        today,
+        true,
+      );
+      expect(both.items[id].level).toBe(4);
+    }
+  });
+
+  it('un jeu sur un élément pas encore vu ne le fait pas apprendre', () => {
+    const base = emptyProgress();
+    const plan = planDaily(base, today, seeded(1));
+    const id = plan.cards[0].item.id;
+    const out = applySession(base, plan, [{ itemId: id, type: 'match', correct: true }], today, true);
+    expect(out.items).toEqual({});
+  });
+
+  it('vrai ou faux, mot manquant et épeler comptent comme les autres cartes', () => {
+    for (const type of ['truefalse', 'gap', 'spell'] as const) {
+      const id = programItems[0].id;
+      const up = oneDue(2);
+      const planUp = planDaily(up, today, seeded(1));
+      expect(applySession(up, planUp, [{ itemId: id, type, correct: true }], today, true).items[id].level).toBe(3);
+      const down = oneDue(4);
+      const planDown = planDaily(down, today, seeded(1));
+      expect(applySession(down, planDown, [{ itemId: id, type, correct: false }], today, true).items[id]).toEqual(
+        firstSeen(today),
+      );
+    }
+  });
+
+  it('garde tels quels les écrans de présentation vus et les conversations faites', () => {
+    const base = oneDue(2);
+    base.seenIntros = ['truefalse', 'gap'];
+    base.dialoguesDone = ['t1-d1'];
+    const plan = planDaily(base, today, seeded(1));
+    const out = applySession(base, plan, allResults(plan, true), today, true);
+    expect(out.seenIntros).toEqual(['truefalse', 'gap']);
+    expect(out.dialoguesDone).toEqual(['t1-d1']);
+    expect(out.seenIntros).not.toBe(base.seenIntros);
+    expect(out.dialoguesDone).not.toBe(base.dialoguesDone);
+  });
+
   it('une carte découvrir ne compte pas dans la note d\'un élément déjà vu', () => {
     const base = oneDue(3);
     const plan = planDaily(base, today, seeded(1));

@@ -4,13 +4,32 @@ import type { Day } from './dates';
 import type { Progress } from './progress';
 import { isDue, type ItemState } from './srs';
 import { pickChoices, shuffle, type Rng } from './choices';
+import { ENABLED_TYPES, canSpell, gameCard, gapCard, spellCard, trueFalseCard } from './exercises';
 
-export type CardType = 'discover' | 'recognize' | 'listen' | 'translate' | 'order' | 'speak';
-/** `choices` est vide hors choix multiples. */
+export type CardType =
+  | 'discover'
+  | 'recognize'
+  | 'listen'
+  | 'translate'
+  | 'order'
+  | 'speak'
+  | 'truefalse'
+  | 'gap'
+  | 'spell'
+  | 'match'
+  | 'memory';
+/**
+ * `choices` : les 3 choix d'un choix multiple, le français montré d'un vrai ou faux, les 3 mots d'un mot manquant,
+ * les tuiles d'épeler ; vide sinon.
+ */
 export interface Card {
   type: CardType;
   item: Item;
   choices: string[];
+  /** Les mots d'un jeu (relier, paires cachées) ; `item` est le premier. */
+  group?: Item[];
+  /** Mot manquant : rang du mot retiré dans `tokens(item)`. */
+  gapIndex?: number;
 }
 /** Résultat d'une carte, au premier essai seulement. */
 export interface CardResult {
@@ -39,12 +58,21 @@ function card(type: CardType, item: Item, rng: Rng): Card {
   return { type, item, choices };
 }
 
-/** Le type de carte d'une révision, selon le niveau de l'élément. */
-function reviewType(item: Item, s: ItemState): CardType {
-  if (item.kind === 'phrase' && s.level >= 3) return 'order';
-  if (s.level <= 2) return 'recognize';
-  if (s.level === 3) return 'listen';
-  return 'translate';
+/**
+ * La carte d'une révision, selon le niveau de l'élément. Un nouveau type absent de `enabled` n'est jamais tiré, et
+ * le tirage au sort entre deux types n'a lieu que s'il est ouvert : sans lui, la séance est celle d'avant.
+ */
+function reviewCard(item: Item, s: ItemState, rng: Rng, enabled: readonly CardType[]): Card {
+  if (s.level <= 2) {
+    return enabled.includes('truefalse') && rng() < 0.5 ? trueFalseCard(item, rng) : card('recognize', item, rng);
+  }
+  if (item.kind === 'phrase') {
+    const gap = s.level === 3 && enabled.includes('gap') ? gapCard(item, rng) : null;
+    return gap ?? card('order', item, rng);
+  }
+  if (s.level === 3) return card('listen', item, rng);
+  if (enabled.includes('spell') && canSpell(item) && rng() < 0.5) return spellCard(item, rng);
+  return card('translate', item, rng);
 }
 
 /**
@@ -82,8 +110,20 @@ export function dueItems(p: Progress, today: Day): Item[] {
   return learnedByDue(p).filter((item) => isDue(p.items[item.id], today));
 }
 
-function reviewCards(p: Progress, items: Item[], rng: Rng): Card[] {
-  return items.map((item) => card(reviewType(item, p.items[item.id]), item, rng));
+function reviewCards(p: Progress, items: Item[], rng: Rng, enabled: readonly CardType[]): Card[] {
+  return items.map((item) => reviewCard(item, p.items[item.id], rng, enabled));
+}
+
+/**
+ * Ajoute le jeu du jour après toutes les cartes, parmi les jeux ouverts. Le rang du jour compte aujourd'hui une seule
+ * fois, pour que le jeu reste le même toute la journée.
+ */
+function withGame(p: Progress, today: Day, cards: Card[], rng: Rng, enabled: readonly CardType[]): Card[] {
+  if (cards.length === 0 || !(enabled.includes('match') || enabled.includes('memory'))) return cards;
+  const preferred = [...new Set(cards.map((c) => c.item))];
+  const dayCount = p.daysVisited.filter((d) => d !== today).length + 1;
+  const game = gameCard(p, preferred, dayCount, rng, enabled);
+  return game ? [...cards, game] : cards;
 }
 
 function speakCards(p: Progress, items: Item[], rng: Rng): Card[] {
@@ -114,16 +154,26 @@ function selectDaily(p: Progress, today: Day): DailySelection {
   return { kind: 'daily', reviews, fresh, lesson };
 }
 
-export function planDaily(p: Progress, today: Day, rng: Rng): SessionPlan {
+/**
+ * La séance du jour, ou la révision libre quand le programme est fini. `enabled` : les nouveaux types de carte
+ * permis (par défaut ceux dont l'écran existe).
+ */
+export function planDaily(
+  p: Progress,
+  today: Day,
+  rng: Rng,
+  enabled: readonly CardType[] = ENABLED_TYPES,
+): SessionPlan {
   const sel = selectDaily(p, today);
   if (sel.kind === 'review') {
     // Révision libre, non notée : 8 éléments appris tirés au hasard, pour ne pas revoir toujours les mêmes.
     const picked = sel.learned.length > 0 ? shuffle(sel.learned, rng).slice(0, MAX_REVIEW) : [];
-    return { kind: 'review', scored: false, lessonId: null, cards: reviewCards(p, picked, rng) };
+    const cards = withGame(p, today, reviewCards(p, picked, rng, enabled), rng, enabled);
+    return { kind: 'review', scored: false, lessonId: null, cards };
   }
   const { reviews, fresh, lesson } = sel;
 
-  const cards = reviewCards(p, reviews, rng);
+  const cards = reviewCards(p, reviews, rng, enabled);
   for (const item of fresh) cards.push(card('discover', item, rng));
   for (const item of fresh) cards.push(card('recognize', item, rng));
   for (const item of fresh) {
@@ -136,7 +186,7 @@ export function planDaily(p: Progress, today: Day, rng: Rng): SessionPlan {
     kind: 'daily',
     scored: true,
     lessonId: fresh.length > 0 && lesson ? lesson.id : null,
-    cards,
+    cards: withGame(p, today, cards, rng, enabled),
   };
 }
 

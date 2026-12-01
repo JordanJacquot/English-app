@@ -34,6 +34,8 @@ function sample(): Progress {
     daysVisited: ['2026-12-01', '2026-12-02'],
     lastDailyDone: '2026-12-02',
     settings: { textSize: 'tres-grand', slowVoice: true, speakCards: false, theme: 'jour' },
+    seenIntros: ['truefalse', 'match'],
+    dialoguesDone: ['t1-d1'],
   };
 }
 
@@ -43,6 +45,8 @@ describe('emptyProgress', () => {
     expect(p.settings).toEqual({ textSize: 'grand', slowVoice: false, speakCards: true, theme: 'jour' });
     expect(p.items).toEqual({});
     expect(p.lastDailyDone).toBeNull();
+    expect(p.seenIntros).toEqual([]);
+    expect(p.dialoguesDone).toEqual([]);
   });
 });
 
@@ -171,8 +175,32 @@ describe('repair', () => {
     expect(p.lastDailyDone).toBeNull();
   });
 
+  it('accepte une sauvegarde d’avant les nouveaux exercices, sans les deux nouveaux champs', () => {
+    const { seenIntros: _i, dialoguesDone: _d, ...old } = sample();
+    const p = repair(old);
+    expect(p.seenIntros).toEqual([]);
+    expect(p.dialoguesDone).toEqual([]);
+    expect({ ...p, seenIntros: sample().seenIntros, dialoguesDone: sample().dialoguesDone }).toEqual(sample());
+  });
+
+  it('écrans vus et conversations faites : seulement des textes, sans doublon', () => {
+    const raw = { ...sample(), seenIntros: ['gap', 'gap', 3, null, 'spell'], dialoguesDone: 'x' };
+    const p = repair(raw);
+    expect(p.seenIntros).toEqual(['gap', 'spell']);
+    expect(p.dialoguesDone).toEqual([]);
+    expect(repair({ ...sample(), dialoguesDone: ['a', 'b', 'a', {}] }).dialoguesDone).toEqual(['a', 'b']);
+  });
+
   it('ne plante pas sur des champs de mauvais type', () => {
-    const p = repair({ items: 'x', lessonsDone: 7, daysVisited: {}, lastDailyDone: 3, settings: 'x' });
+    const p = repair({
+      items: 'x',
+      lessonsDone: 7,
+      daysVisited: {},
+      lastDailyDone: 3,
+      settings: 'x',
+      seenIntros: 1,
+      dialoguesDone: {},
+    });
     expect(p).toEqual(emptyProgress());
   });
 });

@@ -18,6 +18,10 @@ export interface Progress {
   daysVisited: Day[];
   lastDailyDone: Day | null;
   settings: Settings;
+  /** Les exercices dont l'écran « Nouveau jeu » a déjà été montré, sans doublon. */
+  seenIntros: string[];
+  /** Identifiants des petites conversations faites, sans doublon. */
+  dialoguesDone: string[];
 }
 
 export interface KeyValueStore {
@@ -40,6 +44,8 @@ export function emptyProgress(): Progress {
     daysVisited: [],
     lastDailyDone: null,
     settings: defaultSettings(),
+    seenIntros: [],
+    dialoguesDone: [],
   };
 }
 
@@ -97,6 +103,8 @@ export function repair(raw: unknown): Progress {
     daysVisited: uniqueStrings(raw.daysVisited, isDay),
     lastDailyDone: isDay(raw.lastDailyDone) ? raw.lastDailyDone : null,
     settings: repairSettings(raw.settings),
+    seenIntros: uniqueStrings(raw.seenIntros, () => true),
+    dialoguesDone: uniqueStrings(raw.dialoguesDone, () => true),
   };
 }
 

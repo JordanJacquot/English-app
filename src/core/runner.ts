@@ -1,4 +1,4 @@
-import type { Card, CardResult, SessionPlan } from './session';
+import type { Card, CardResult, CardType, SessionPlan } from './session';
 
 /** Cartes montrées au plus dans une séance du jour ou de révision. */
 export const HARD_CAP = 20;
@@ -13,7 +13,18 @@ export interface RunnerState {
   done: boolean;
 }
 
-const REQUEUED = new Set(['recognize', 'listen', 'translate', 'order']);
+/** Les cartes remises une fois en fin de file quand elles sont ratées. */
+const REQUEUED: ReadonlySet<CardType> = new Set<CardType>([
+  'recognize',
+  'listen',
+  'translate',
+  'order',
+  'truefalse',
+  'gap',
+  'spell',
+]);
+/** Les cartes toujours enregistrées comme réussies : découvrir, et les jeux, où tâtonner fait partie du jeu. */
+const ALWAYS_RIGHT: ReadonlySet<CardType> = new Set<CardType>(['discover', 'match', 'memory']);
 
 export function startRunner(plan: SessionPlan): RunnerState {
   const empty = plan.cards.length === 0;
@@ -39,7 +50,7 @@ export function answer(s: RunnerState, correct: boolean): RunnerState {
   const retry = s.results.some((r) => r.itemId === card.item.id && r.type === card.type);
   if (retry) return { ...s, answered: true };
 
-  const ok = card.type === 'discover' ? true : correct;
+  const ok = ALWAYS_RIGHT.has(card.type) || correct;
   const results = [...s.results, { itemId: card.item.id, type: card.type, correct: ok }];
   let queue = s.queue;
   const capped = s.plan.kind !== 'lesson';
@@ -58,6 +69,16 @@ export function next(s: RunnerState): RunnerState {
 function advance(s: RunnerState, index: number, queue: Card[]): RunnerState {
   if (index >= queue.length) return { ...s, queue, index, answered: false, done: true };
   return { ...s, queue, index, shown: s.shown + 1, answered: false };
+}
+
+/**
+ * Retire la carte courante sans résultat ni remise et passe à la suivante (une carte qu'on ne peut pas montrer).
+ * Sans effet une fois la carte répondue ou la séance finie.
+ */
+export function skipCard(s: RunnerState): RunnerState {
+  if (s.done || s.answered) return s;
+  const queue = [...s.queue.slice(0, s.index), ...s.queue.slice(s.index + 1)];
+  return advance(s, s.index, queue);
 }
 
 /** Retire les cartes speak restantes ; si la courante en est une, passe à la suivante. */

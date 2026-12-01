@@ -1,7 +1,17 @@
 import type { Item } from '../../content/types';
 import { applySession } from '../../core/apply';
 import type { Progress } from '../../core/progress';
-import { answer, currentCard, dropSpeak, next, ratio, startRunner, type RunnerState } from '../../core/runner';
+import { UNSCORED } from '../../core/exercises';
+import {
+  answer,
+  currentCard,
+  dropSpeak,
+  next,
+  ratio,
+  skipCard,
+  startRunner,
+  type RunnerState,
+} from '../../core/runner';
 import { withoutListen, type Card, type CardType } from '../../core/session';
 import type { App, ScreenOf } from '../app';
 import { button, el } from '../dom';
@@ -23,7 +33,8 @@ type RenderCard = (
 /** Attente maximale de la vérification du micro, en millisecondes. */
 const CAN_LISTEN_DELAY = 10_000;
 
-const CARDS: Record<CardType, RenderCard> = {
+/** Une carte dont le type n'a pas (encore) d'écran est passée sans être notée : la séance ne plante jamais. */
+const CARDS: Partial<Record<CardType, RenderCard>> = {
   discover: discover.render,
   recognize: choice.render,
   listen: choice.render,
@@ -169,7 +180,19 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
       state = next(state);
       proceed();
     };
-    CARDS[card.type](app, body, card, onAnswer, onNext);
+    const renderCard = CARDS[card.type];
+    if (renderCard === undefined) {
+      // Pas d'écran pour ce type : un jeu compte comme fait, une carte notée est retirée sans résultat.
+      if (UNSCORED.includes(card.type)) {
+        onAnswer(true);
+        onNext();
+      } else {
+        state = skipCard(state);
+        proceed();
+      }
+      return;
+    }
+    renderCard(app, body, card, onAnswer, onNext);
 
     if (card.type === 'speak') {
       // Le micro n'a pas pu écouter (pas d'internet, service en panne) : comme « Je ne peux pas parler
