@@ -8,6 +8,8 @@ import type { Item } from '../../src/content/types';
 import { fakeVoice, type FakeVoice } from '../helpers/fake-voice';
 import { memoryStore, type MemoryStore } from '../helpers/memory-store';
 import { seeded } from '../helpers/rng';
+import { fr } from '../../src/ui/dom';
+import { T } from '../../src/ui/texts';
 
 const TODAY = '2026-12-01';
 const now = () => new Date(2026, 11, 1, 10, 0, 0);
@@ -127,7 +129,7 @@ async function answerShown(right = true): Promise<void> {
       return;
     case 'recognize':
     case 'listen': {
-      const target = right ? it.fr : choiceButtons().find((b) => b.textContent !== it.fr)!.textContent!;
+      const target = right ? fr(it.fr) : choiceButtons().find((b) => b.textContent !== fr(it.fr))!.textContent!;
       choice(target).click();
       return;
     }
@@ -222,7 +224,7 @@ describe('séance', () => {
     expect(choice('Bonjour').classList.contains('etat-juste')).toBe(true);
     expect(root.querySelector('.etat-faux')).toBeNull();
     const message = root.querySelector('[aria-live="polite"]')!.textContent ?? '';
-    expect(['Bravo !', 'Très bien !', "C'est ça !", 'Parfait !', 'Bien joué !', 'Exact !'].some((m) => message.includes(m))).toBe(true);
+    expect(T.session.right.some((m) => message.includes(m))).toBe(true);
     button('Suivant').click();
     await flush();
     expect(onDone()).toBe(true);
@@ -242,6 +244,43 @@ describe('séance', () => {
     await flush();
     expect(onDone()).toBe(true);
     expect((await loadProgress(store)).items[HELLO.id].level).toBe(3);
+  });
+
+  it('chaque nouvelle carte remet la page en haut ; à son arrivée, « Suivant » prend le focus sans faire défiler', async () => {
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    await open([card('discover', HELLO), card('discover', GOODBYE), card('discover', FINE)]);
+    for (let n = 0; n < 2; n++) {
+      scroll.mockClear();
+      focus.mockClear();
+      button('Suivant').click();
+      await flush();
+      expect(scroll).toHaveBeenCalledTimes(1);
+      expect(scroll).toHaveBeenCalledWith(0, 0);
+      expect(focus).toHaveBeenCalled();
+      for (const call of focus.mock.calls) expect(call[0]).toEqual({ preventScroll: true });
+    }
+  });
+
+  it("un enregistrement qui échoue n'empêche rien et ne laisse aucune erreur en suspens", async () => {
+    const app = await open([card('discover', HELLO), card('discover', GOODBYE)]);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(app, 'save').mockRejectedValue(new Error('disque plein'));
+    setVisibility('hidden');
+    setVisibility('visible');
+    button('Suivant').click();
+    await flush();
+    button('Arrêter la séance').click();
+    await flush();
+    expect(onHome()).toBe(true);
+    expect(warn).toHaveBeenCalled();
+  });
+
+  it('le français du contenu ne laisse jamais « ? » seul à la ligne', async () => {
+    await open([card('discover', HOW)]);
+    const french = root.querySelector('.francais')!.textContent!;
+    expect(french).toBe(fr(HOW.fr));
+    expect(french).toContain(' ?');
   });
 
   it("séance sans carte ouverte par erreur : retour direct à l'accueil", async () => {
@@ -372,6 +411,37 @@ describe('répéter au micro', () => {
     expect(voice.calls.some((c) => c.method === 'listen')).toBe(false);
   });
 
+  it('canListen() qui ne répond jamais : un texte d’attente, puis après 10 secondes on passe sans message', async () => {
+    voice.canListen = () => new Promise<boolean>(() => {});
+    const app = await start(learned());
+    vi.useFakeTimers();
+    try {
+      app.go({ name: 'session', plan: plan([card('speak', HELLO), card('discover', GOODBYE)]) });
+      expect(root.textContent).toContain(T.session.wait);
+      await vi.advanceTimersByTimeAsync(9_000);
+      expect(shown()).toBeNull();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(shown()!.type).toBe('discover');
+      expect(root.textContent).not.toContain(T.session.wait);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('canListen() vrai : le délai de secours ne retire plus rien ensuite', async () => {
+    const app = await start(learned());
+    vi.useFakeTimers();
+    try {
+      app.go({ name: 'session', plan: plan([card('speak', HELLO)]) });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(shown()!.type).toBe('speak');
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(shown()!.type).toBe('speak');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('canListen() faux et la carte à dire en premier : on passe sans message', async () => {
     voice.listening = false;
     await open([card('speak', HELLO)], learned());
@@ -405,7 +475,7 @@ describe('répéter au micro', () => {
     expect(root.textContent).toContain("Je t'écoute");
     expect(button('Parler').disabled).toBe(true);
     await flush();
-    expect(root.textContent).toContain('Bien dit !');
+    expect(root.textContent).toContain(T.cards.spokeWell);
     expect(findButton('Suivant')).toBeDefined();
   });
 

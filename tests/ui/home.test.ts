@@ -4,6 +4,7 @@ import { emptyProgress, loadProgress, saveProgress, type Progress } from '../../
 import { fakeVoice, type FakeVoice } from '../helpers/fake-voice';
 import { memoryStore, type MemoryStore } from '../helpers/memory-store';
 import { seeded } from '../helpers/rng';
+import { T } from '../../src/ui/texts';
 
 const TODAY = '2026-12-01';
 const now = () => new Date(2026, 11, 1, 10, 0, 0);
@@ -66,7 +67,7 @@ describe('accueil', () => {
     await start({ ...emptyProgress(), lastDailyDone: TODAY });
     expect(mainButton().textContent).toContain('Continuer');
     expect(mainButton().textContent).not.toContain('Commencer');
-    expect(root.textContent).toContain("Bravo, c'est fait pour aujourd'hui !");
+    expect(root.textContent).toContain(T.home.doneToday);
   });
 
   it('séance faite un autre jour : de nouveau « Commencer »', async () => {

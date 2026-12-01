@@ -1,5 +1,6 @@
 // Tous les textes que l'utilisatrice peut voir ou entendre décrire (étiquettes d'accessibilité comprises).
 // Règles : français, mots simples, aucun tiret long, aucun mot technique, jamais de reproche.
+// Devant « ! », « ? » et « : », une espace insécable (U+00A0), pour que le signe ne passe jamais seul à la ligne.
 import type { Rng } from '../core/choices';
 
 /** Un message tiré au hasard dans une liste d'encouragements (non vide). */
@@ -17,10 +18,10 @@ export const T = {
   },
 
   home: {
-    hello: 'Bonjour !',
+    hello: 'Bonjour !',
     learned: (n: number): string => `Tu as appris ${plural(n, 'mot', 'mots')}`,
     days: (n: number): string => `Tu es venue ${plural(n, 'jour', 'jours')}`,
-    doneToday: "Bravo, c'est fait pour aujourd'hui !",
+    doneToday: "Bravo, c'est fait pour aujourd'hui !",
     start: 'Commencer',
     startHint: 'la séance du jour',
     continue: 'Continuer',
@@ -55,7 +56,7 @@ export const T = {
 
   session: {
     /** Messages après une bonne réponse, tirés au hasard. */
-    right: ['Bravo !', 'Très bien !', "C'est ça !", 'Parfait !', 'Bien joué !', 'Exact !'],
+    right: ['Bravo !', 'Très bien !', "C'est ça !", 'Parfait !', 'Bien joué !', 'Exact !'],
     /** Message après une réponse fausse : neutre, sans reproche. */
     wrong: 'Pas tout à fait',
     /** Étiquette de la croix (bouton sans texte). */
@@ -63,6 +64,8 @@ export const T = {
     /** Étiquette de la barre de progression. */
     progress: 'Avancement de la séance',
     cantSpeak: 'Je ne peux pas parler maintenant',
+    /** Pendant que le téléphone vérifie le micro. */
+    wait: 'Un instant...',
   },
 
   cards: {
@@ -79,32 +82,32 @@ export const T = {
     mic: 'Parler',
     next: 'Suivant',
     validate: 'Valider',
-    recognizeAsk: 'Que veut dire :',
+    recognizeAsk: 'Que veut dire :',
     listenAsk: 'Écoute, puis choisis ce que ça veut dire.',
-    translateAsk: 'Comment dire en anglais :',
+    translateAsk: 'Comment dire en anglais :',
     orderAsk: 'Touche les mots dans le bon ordre.',
     orderSentence: 'Ta phrase',
     orderWords: 'Les mots à placer',
     speakAsk: 'Touche le micro et répète.',
-    rightAnswer: 'La bonne réponse :',
+    rightAnswer: 'La bonne réponse :',
     listening: "Je t'écoute",
-    spokeWell: 'Bien dit !',
+    spokeWell: 'Bien dit !',
     spokeAlmost: 'Presque, écoute encore',
   },
 
   done: {
     /** Messages de fin de séance, tirés au hasard. */
     cheers: [
-      'Belle séance !',
-      'Bravo, tu avances bien !',
-      'Encore un pas de plus !',
-      'Tu peux être fière de toi !',
-      "Super travail aujourd'hui !",
-      "Quel beau moment d'anglais !",
+      'Belle séance !',
+      'Bravo, tu avances bien !',
+      'Encore un pas de plus !',
+      'Tu peux être fière de toi !',
+      "Super travail aujourd'hui !",
+      "Quel beau moment d'anglais !",
     ],
-    newToday: 'Ce que tu as découvert :',
+    newToday: 'Ce que tu as découvert :',
     /** Quand tout le programme vient d'être fini. */
-    programDone: 'Tu as découvert tous les mots du programme ! Tu peux continuer à les revoir quand tu veux.',
+    programDone: 'Tu as découvert tous les mots du programme ! Tu peux continuer à les revoir quand tu veux.',
     continue: 'Continuer',
     stop: "C'est bon pour aujourd'hui",
     listenTo: (en: string): string => `Écouter « ${en} »`,

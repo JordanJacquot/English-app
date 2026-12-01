@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { T } from '../../src/ui/texts';
+import { fr } from '../../src/ui/dom';
 
 /** Tous les textes de T, avec leur chemin, en parcourant objets, tableaux et fonctions d'exemple. */
 function allTexts(value: unknown, path: string): [string, string][] {
@@ -31,6 +32,18 @@ describe('textes', () => {
   it('aucun texte vide', () => {
     const empty = texts.filter(([, s]) => s.trim() === '').map(([p]) => p);
     expect(empty).toEqual([]);
+  });
+
+  it('aucune espace normale devant « ! », « ? » ou « : » (une espace insécable à la place)', () => {
+    const bad = texts.filter(([, s]) => / [!?:]/.test(s)).map(([p]) => p);
+    expect(bad).toEqual([]);
+    expect(T.home.hello).toBe('Bonjour !');
+  });
+
+  it('fr() colle « ? », « ! », « : » et « ; » au mot précédent par une espace insécable', () => {
+    expect(fr('Comment ça va ?')).toBe('Comment ça va ?');
+    expect(fr('Oui ! Non : peut-être ; bien')).toBe('Oui ! Non : peut-être ; bien');
+    expect(fr('Bonjour')).toBe('Bonjour');
   });
 
   it("au moins 5 encouragements pour une bonne réponse et pour la fin d'une séance", () => {

@@ -20,6 +20,14 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+/**
+ * Français venu du contenu des leçons : l'espace devant « ? », « ! », « : » et « ; » devient insécable (U+00A0),
+ * pour que le signe ne passe jamais seul à la ligne.
+ */
+export function fr(text: string): string {
+  return text.replace(/ ([?!:;])/g, ' $1');
+}
+
 /** Un bouton (type="button"). `onClick` part tout de suite ; s'il est asynchrone, son échec est seulement noté. */
 export function button(
   opts: ElOptions,

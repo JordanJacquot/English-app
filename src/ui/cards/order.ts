@@ -2,7 +2,7 @@ import { tokens } from '../../content';
 import { shuffle } from '../../core/choices';
 import type { Card } from '../../core/session';
 import type { App } from '../app';
-import { button, el } from '../dom';
+import { button, el, fr } from '../dom';
 import { T } from '../texts';
 import { feedbackZone, showResult } from './parts';
 
@@ -61,7 +61,7 @@ export function render(
   draw();
   root.append(
     el('p', { class: 'consigne', text: T.cards.orderAsk }),
-    el('p', { class: 'vedette', text: item.fr }),
+    el('p', { class: 'vedette', text: fr(item.fr) }),
     sentence,
     bank,
     validate,

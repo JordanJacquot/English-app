@@ -1,7 +1,7 @@
 // Morceaux communs aux cartes : boutons d'écoute, réponse montrée après un choix, bouton « Suivant ».
 import type { Item } from '../../content/types';
 import type { App } from '../app';
-import { button, el } from '../dom';
+import { button, el, fr } from '../dom';
 import { pick, T } from '../texts';
 
 /** Dit l'anglais à la vitesse réglée, sans jamais attendre la fin du son. */
@@ -43,11 +43,12 @@ export function feedbackZone(): HTMLElement {
   return el('div', { class: 'retour', attrs: { 'aria-live': 'polite' } });
 }
 
-/** Le bouton « Suivant », qui prend le focus. */
-export function showNext(zone: HTMLElement, onNext: () => void): HTMLButtonElement {
+/** Le bouton « Suivant », qui prend le focus ; sans `scroll`, la page ne défile pas jusqu'à lui. */
+export function showNext(zone: HTMLElement, onNext: () => void, scroll = true): HTMLButtonElement {
   const next = button({ class: 'bouton bouton-suivant', text: T.cards.next }, onNext);
   zone.append(next);
-  next.focus();
+  if (scroll) next.focus();
+  else next.focus({ preventScroll: true });
   return next;
 }
 
@@ -65,7 +66,7 @@ export function showResult(app: App, zone: HTMLElement, correct: boolean, item: 
         el('p', { text: T.session.wrong }),
         el('p', { class: 'aide-reponse', text: T.cards.rightAnswer }),
         el('p', { class: 'reponse-en', text: item.en, attrs: { lang: 'en' } }),
-        el('p', { text: item.fr }),
+        el('p', { text: fr(item.fr) }),
       ]),
     );
     say(app, item.en);

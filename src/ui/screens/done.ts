@@ -1,6 +1,6 @@
 import { currentLesson, planDaily, planLesson, type SessionPlan } from '../../core/session';
 import type { App, ScreenOf } from '../app';
-import { button, el } from '../dom';
+import { button, el, fr } from '../dom';
 import { pick, T } from '../texts';
 import { listenButton } from '../cards/parts';
 
@@ -28,7 +28,7 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'done'>): v
           el('li', { class: 'nouveaute' }, [
             el('div', { class: 'nouveaute-textes' }, [
               el('p', { class: 'nouveaute-en', text: item.en, attrs: { lang: 'en' } }),
-              el('p', { class: 'aide', text: item.fr }),
+              el('p', { class: 'aide', text: fr(item.fr) }),
             ]),
             listenButton(app, item.en, T.done.listenTo(item.en), true),
           ]),

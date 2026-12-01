@@ -1,6 +1,6 @@
 import type { Card } from '../../core/session';
 import type { App } from '../app';
-import { button, el } from '../dom';
+import { button, el, fr } from '../dom';
 import { T } from '../texts';
 import { feedbackZone, listenButton, listenRow, say, showResult } from './parts';
 
@@ -25,7 +25,7 @@ export function render(
 
   const choices = card.choices.map((text) =>
     button(
-      { class: 'bouton choix', text, attrs: translate ? { lang: 'en', 'aria-pressed': 'false' } : {} },
+      { class: 'bouton choix', text: translate ? text : fr(text), attrs: translate ? { lang: 'en', 'aria-pressed': 'false' } : {} },
       () => (translate ? select(text) : confirm(text)),
     ),
   );
@@ -65,7 +65,7 @@ export function render(
         ]
       : card.type === 'listen'
         ? [el('p', { class: 'consigne', text: T.cards.listenAsk }), listenRow(listenButton(app, item.en, T.cards.listenAgain))]
-        : [el('p', { class: 'consigne', text: T.cards.translateAsk }), el('p', { class: 'vedette', text: item.fr })];
+        : [el('p', { class: 'consigne', text: T.cards.translateAsk }), el('p', { class: 'vedette', text: fr(item.fr) })];
 
   root.append(...question, el('div', { class: 'reponses' }, choices));
   if (validate) root.append(validate);

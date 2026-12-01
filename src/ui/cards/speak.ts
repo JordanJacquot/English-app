@@ -1,7 +1,7 @@
 import type { Card } from '../../core/session';
 import { matchesSpoken } from '../../core/speech';
 import type { App } from '../app';
-import { button, el } from '../dom';
+import { button, el, fr } from '../dom';
 import { T } from '../texts';
 import { feedbackZone, listenButton, listenRow, say, showNext } from './parts';
 
@@ -51,7 +51,7 @@ export function render(
 
   root.append(
     el('p', { class: 'vedette', text: item.en, attrs: { lang: 'en' } }),
-    el('p', { class: 'francais', text: item.fr }),
+    el('p', { class: 'francais', text: fr(item.fr) }),
     el('p', { class: 'prononciation', text: item.say }),
     listenRow(listenButton(app, item.en)),
     el('p', { class: 'consigne', text: T.cards.speakAsk }),

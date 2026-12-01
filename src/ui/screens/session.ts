@@ -1,5 +1,6 @@
 import type { Item } from '../../content/types';
 import { applySession } from '../../core/apply';
+import type { Progress } from '../../core/progress';
 import { answer, currentCard, dropSpeak, next, ratio, startRunner, type RunnerState } from '../../core/runner';
 import type { Card, CardType } from '../../core/session';
 import type { App, ScreenOf } from '../app';
@@ -17,6 +18,9 @@ type RenderCard = (
   onAnswer: (correct: boolean) => void,
   onNext: () => void,
 ) => void;
+
+/** Attente maximale de la vérification du micro, en millisecondes. */
+const CAN_LISTEN_DELAY = 10_000;
 
 const CARDS: Record<CardType, RenderCard> = {
   discover: discover.render,
@@ -62,15 +66,19 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
   let body = el('section', { class: 'carte carte-seance' });
   const main = el('main', { class: 'ecran seance' }, [el('header', { class: 'seance-haut' }, [bar, closeButton]), body]);
 
-  const save = (finished: boolean): Promise<void> =>
-    app.save(applySession(base, plan, state.results, app.today(), finished));
+  const save = (finished: boolean): void => store(applySession(base, plan, state.results, app.today(), finished));
+
+  /** Enregistre sans attendre ; un échec est seulement noté, la séance continue. */
+  function store(p: Progress): void {
+    app.save(p).catch((e: unknown) => console.warn(e));
+  }
 
   function onVisibility(): void {
     if (!main.isConnected) {
       document.removeEventListener('visibilitychange', onVisibility);
       return;
     }
-    if (document.visibilityState === 'hidden') void save(false);
+    if (document.visibilityState === 'hidden') save(false);
   }
 
   /** Quitte l'écran : plus de son, plus d'écoute de la mise en arrière-plan. */
@@ -82,7 +90,7 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
 
   function close(): void {
     leave();
-    void save(false);
+    save(false);
     app.go({ name: 'home' });
   }
 
@@ -96,7 +104,7 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
         newItems.push(c.item);
       }
     }
-    void app.save(final);
+    store(final);
     app.go({ name: 'done', plan, newItems });
   }
 
@@ -122,9 +130,16 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
     body = fresh;
 
     if (card.type === 'speak' && !speakChecked) {
-      // Au premier « Dire » : sans micro utilisable, on retire ces cartes sans rien dire.
+      // Au premier « Dire » : sans micro utilisable, on retire ces cartes sans rien dire. Si le téléphone ne répond
+      // pas (demande d'autorisation laissée ouverte), on fait comme s'il n'y avait pas de micro.
       speakChecked = true;
-      void app.voice.canListen().then((ok) => {
+      body.append(el('p', { class: 'consigne', text: T.session.wait }));
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const noAnswer = new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(false), CAN_LISTEN_DELAY);
+      });
+      void Promise.race([app.voice.canListen(), noAnswer]).then((ok) => {
+        clearTimeout(timer);
         if (token !== cardToken) return;
         if (ok) showCard();
         else {
@@ -132,6 +147,7 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
           proceed();
         }
       });
+      window.scrollTo(0, 0);
       return;
     }
 
@@ -161,6 +177,8 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
       });
       body.append(skip);
     }
+    // Chaque carte se montre depuis le haut : la barre, la croix et la question restent visibles.
+    window.scrollTo(0, 0);
   }
 
   app.onBack = close;
