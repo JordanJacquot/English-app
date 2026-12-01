@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { startApp } from '../../src/ui/app';
 import { applyTheme, THEME_COLORS } from '../../src/ui/theme';
 import { T } from '../../src/ui/texts';
@@ -96,6 +96,21 @@ describe('bouton jour / nuit de l’accueil', () => {
     expect((await loadProgress(store)).settings.theme).toBe('jour');
     expect(toggle().getAttribute('aria-label')).toBe(T.home.toNight);
     expect(shownIcon()).toBe('moon');
+  });
+
+  it('un enregistrement qui échoue est seulement noté, sans erreur', async () => {
+    const app = await start();
+    app.save = () => Promise.reject(new Error('écriture'));
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      toggle().click();
+      await flush();
+      expect(warn).toHaveBeenCalled();
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it('ne change rien d’autre dans la progression', async () => {
@@ -208,14 +223,64 @@ describe('feuille de style', () => {
     ['vedette-texte', 'vedette-fond'],
     ['vedette-texte', 'vedette-cercle'],
     ['vedette-bouton-texte', 'vedette-bouton-fond'],
+    ['juste-texte', 'fond'],
+    ['touche-texte', 'fond'],
   ];
   const MARK_PAIRS: [string, string][] = [
     ['focus', 'fond'],
     ['focus', 'carte'],
+    // Sur la carte d'accent, l'anneau de focus prend la couleur du texte de la carte.
+    ['vedette-texte', 'vedette-fond'],
     ['accent', 'fond'],
     ['juste-trait', 'fond'],
+    ['juste-trait', 'carte'],
     ['faux-trait', 'fond'],
+    ['faux-trait', 'carte'],
+    ['contour', 'fond'],
+    ['contour', 'carte'],
+    // La pastille jaune de la carte d'accent.
+    ['touche', 'vedette-fond'],
   ];
+
+  it('chaque variable de couleur utilisée par une règle figure dans au moins une paire contrôlée', () => {
+    const outside = withoutComments.replace(block('jour'), '').replace(block('nuit'), '');
+    const colors = Object.entries(variables('jour'))
+      .filter(([, v]) => /^#[0-9A-Fa-f]{6}$/.test(v))
+      .map(([k]) => k);
+    const used = new Set([...outside.matchAll(/var\(--([a-z0-9-]+)\)/g)].map((m) => m[1]));
+    const checked = new Set([...TEXT_PAIRS, ...MARK_PAIRS].flat());
+    const missing = colors.filter((c) => used.has(c) && !checked.has(c));
+    expect(missing).toEqual([]);
+    // Le contrôle porte bien sur quelque chose.
+    expect(colors.filter((c) => used.has(c)).length).toBeGreaterThan(15);
+  });
+
+  it('sur la carte d’accent, l’anneau de focus prend la couleur du texte de la carte', () => {
+    expect(withoutComments).toMatch(/\.carte-accent :focus-visible\s*\{[^}]*outline-color:\s*var\(--vedette-texte\)/);
+  });
+
+  it('les éléments à toucher ont un contour visible', () => {
+    for (const sel of ['\\.bouton', '\\.bouton-secondaire', '\\.bouton-icone', '\\.lecon-a-venir']) {
+      expect(withoutComments, sel).toMatch(new RegExp(`(^|\\n)${sel}\\s*\\{[^}]*border(-color)?:[^;]*var\\(--contour\\)`));
+    }
+  });
+
+  it('jamais de coupure au milieu d’un mot : ni « anywhere », ni césure automatique', () => {
+    expect(withoutComments).not.toMatch(/overflow-wrap:\s*anywhere|word-break:\s*break-all|hyphens:\s*auto/);
+  });
+
+  it('libellés d’onglets sur une ligne, de 12 à 15 px selon la largeur de l’écran', () => {
+    const rule = /\.onglet-nom\s*\{([^}]*)\}/.exec(withoutComments)![1];
+    expect(rule).toMatch(/font-size:\s*clamp\(12px, 3\.6vw, 15px\)/);
+    expect(rule).toMatch(/white-space:\s*nowrap/);
+  });
+
+  it('les grands titres ont une taille bornée par la largeur de l’écran', () => {
+    for (const sel of ['\\.titre', '\\.seance-grand', '\\.tuile-nombre']) {
+      const rule = new RegExp(`(^|\\n)${sel}\\s*\\{([^}]*)\\}`).exec(withoutComments)![2];
+      expect(rule, sel).toMatch(/font-size:\s*clamp\([\d.]+rem, [\d.]+vw, [\d.]+rem\)/);
+    }
+  });
 
   it.each(['jour', 'nuit'] as const)('thème %s : chaque texte et chaque repère se lit assez', (name) => {
     const vars = variables(name);
@@ -237,5 +302,23 @@ describe('feuille de style', () => {
 
   it('les animations sont coupées quand le téléphone demande moins de mouvement', () => {
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
+  });
+});
+
+describe('page de départ et licence', () => {
+  const page = readFileSync(join(process.cwd(), 'index.html'), 'utf8');
+
+  it('le fond posé avant la feuille de style et la barre du téléphone sont le fond du mode jour', () => {
+    const inline = /html\s*\{\s*background:\s*(#[0-9A-Fa-f]{6});?\s*\}/.exec(page);
+    expect(inline).not.toBeNull();
+    expect(inline![1].toUpperCase()).toBe(variables('jour').fond.toUpperCase());
+    expect(/<meta name="theme-color" content="(#[0-9A-Fa-f]{6})"/.exec(page)![1].toUpperCase()).toBe(THEME_COLORS.jour);
+    expect(page).toMatch(/<html lang="fr" class="taille-grand theme-jour">/);
+  });
+
+  it('la licence de la police est dans le dépôt et dans l’appli construite', () => {
+    const licence = readFileSync(join(process.cwd(), 'public', 'licences', 'PlusJakartaSans-OFL.txt'), 'utf8');
+    expect(licence).toContain('SIL Open Font License, Version 1.1');
+    expect(readFileSync(join(process.cwd(), 'README.md'), 'utf8')).toContain('public/licences/PlusJakartaSans-OFL.txt');
   });
 });

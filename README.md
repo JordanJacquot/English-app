@@ -82,7 +82,7 @@ signature est un secret du dépôt, jamais dans le code.
 
 Ce projet est sous licence MIT (voir le fichier `LICENSE`).
 
-La police Plus Jakarta Sans, embarquée dans l'appli, est sous licence SIL Open Font License 1.1 (voir `node_modules/@fontsource-variable/plus-jakarta-sans/LICENSE`).
+La police Plus Jakarta Sans, embarquée dans l'appli, est sous licence SIL Open Font License 1.1 (voir `public/licences/PlusJakartaSans-OFL.txt`, aussi livré dans l'appli).
 
 Le dossier `.claude/skills` contient une copie des skills Superpowers, eux aussi sous licence MIT
 (voir `.claude/skills/LICENCE-superpowers.txt`). Ils servent à la méthode de travail, pas à l'appli.

@@ -8,11 +8,11 @@ import { T } from '../texts';
 
 /** Le bouton jour / nuit : la lune en mode jour, le soleil en mode nuit. Il enregistre le choix. */
 function themeButton(app: App): HTMLButtonElement {
-  const toggle = button({ class: 'bouton-rond bouton-theme' }, async () => {
+  const toggle = button({ class: 'bouton-rond bouton-theme' }, () => {
     const theme = app.progress.settings.theme === 'jour' ? 'nuit' : 'jour';
-    const saving = app.save({ ...app.progress, settings: { ...app.progress.settings, theme } });
+    // Un enregistrement qui échoue est seulement noté : le thème reste appliqué pour cette fois.
+    app.save({ ...app.progress, settings: { ...app.progress.settings, theme } }).catch((e: unknown) => console.warn(e));
     draw();
-    await saving;
   });
   function draw(): void {
     const night = app.progress.settings.theme === 'nuit';

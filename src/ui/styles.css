@@ -6,13 +6,19 @@
   Toutes les couleurs sont des variables définies dans ces deux blocs, et nulle part ailleurs.
   Taille du texte : une classe sur <html> règle la base (taille-normal 20 px, taille-grand 23 px,
   taille-tres-grand 27 px) ; toutes les autres tailles de texte sont en rem, jamais sous 1rem.
-  Seule exception : les libellés de la barre d'onglets, à 0.75rem, pour que quatre libellés tiennent sur un écran de
-  320 px au texte le plus grand ; s'il le faut, un libellé passe sur deux lignes plutôt que de rapetisser encore.
+  Seule exception acceptée : les libellés de la barre d'onglets ne suivent pas ce réglage. Ils font
+  clamp(12px, 3.6vw, 15px), jamais moins de 12 px, sur une seule ligne, sans coupure : quatre libellés doivent tenir
+  sur un écran de 320 px ; l'icône au-dessus et la couleur de l'onglet courant portent le reste.
+  Grands titres (.titre, .seance-grand, .tuile-nombre) : taille bornée par la largeur de l'écran (clamp), pour qu'à
+  320 px au texte très grand un titre tienne en trois lignes au plus. Jamais de coupure au milieu d'un mot :
+  overflow-wrap: break-word au plus, ni « anywhere » ni césure automatique.
   Police : Plus Jakarta Sans, embarquée dans l'appli (importée dans src/main.ts).
   Mouvement : transitions de 150 ms au plus (couleur, appui), coupées si le téléphone demande moins d'animations.
 
   Variables des thèmes :
-    page et texte   --fond --carte --bordure --texte --texte-doux --focus
+    page et texte   --fond --carte --texte --texte-doux --focus
+    traits          --bordure (séparations décoratives : cartes, barre d'onglets) ; --contour (contour des
+                    éléments à toucher : boutons, choix, leçons à venir), 3:1 au moins sur --fond et --carte
     accent          --accent (boutons, barres) --sur-accent (texte sur l'accent) --accent-fonce (liens, titres)
     seconde touche  --touche (pastille jaune) --touche-fond --touche-texte (tuile des jours de présence)
     états           --juste-fond --juste-trait --juste-texte, --faux-fond --faux-trait --faux-texte
@@ -90,6 +96,7 @@
   --fond: #FFFFFF;
   --carte: #F3F0FF;
   --bordure: #ECE9F8;
+  --contour: #857BB8;
   --texte: #17132B;
   --texte-doux: #6B6785;
   --accent: #5B3DF5;
@@ -118,6 +125,7 @@
   --fond: #0E1320;
   --carte: #182033;
   --bordure: #263149;
+  --contour: #64759A;
   --texte: #F2F5FA;
   --texte-doux: #A9B4C7;
   --accent: #5EEAD4;
@@ -156,8 +164,8 @@
   --espace-4: 1.5rem;
   --espace-5: 2.5rem;
 
-  /* Bouton d'onglet (56 px) + libellé sur deux lignes au plus + marges. */
-  --hauteur-onglets: calc(56px + 1.8rem + 12px);
+  /* Bouton d'onglet (icône + libellé d'une ligne, 60 px au plus) + marges de la barre. */
+  --hauteur-onglets: 76px;
 
   font-size: 23px;
   -webkit-text-size-adjust: 100%;
@@ -238,7 +246,7 @@ button {
 }
 
 .titre {
-  font-size: 1.5rem;
+  font-size: clamp(1.25rem, 7.5vw, 1.5rem);
   line-height: 1.2;
   font-weight: 800;
   letter-spacing: -0.01em;
@@ -293,7 +301,7 @@ button {
   width: 100%;
   min-height: 56px;
   padding: var(--espace-2) var(--espace-3);
-  border: 2px solid var(--bordure);
+  border: 2px solid var(--contour);
   border-radius: var(--rayon-bouton);
   background: var(--fond);
   color: var(--texte);
@@ -351,13 +359,12 @@ button {
 }
 
 .bouton-secondaire {
-  border-color: var(--carte);
+  border-color: var(--contour);
   background: var(--carte);
   color: var(--accent-fonce);
 }
 
 .carte .bouton-secondaire {
-  border-color: var(--bordure);
   background: var(--fond);
 }
 
@@ -534,11 +541,10 @@ button {
 
 .onglet-nom {
   max-width: 100%;
-  font-size: 0.75rem;
-  line-height: 1.15;
+  font-size: clamp(12px, 3.6vw, 15px);
+  line-height: 1.2;
   text-align: center;
-  overflow-wrap: anywhere;
-  hyphens: auto;
+  white-space: nowrap;
 }
 
 .onglet[aria-current='page'] {
@@ -603,6 +609,10 @@ button {
   gap: var(--espace-3);
 }
 
+.carte-accent :focus-visible {
+  outline-color: var(--vedette-texte);
+}
+
 .carte-accent .surtitre {
   color: var(--vedette-texte);
 }
@@ -616,7 +626,7 @@ button {
 }
 
 .seance-grand {
-  font-size: 1.4rem;
+  font-size: clamp(1.15rem, 6.5vw, 1.4rem);
   line-height: 1.15;
   font-weight: 800;
   letter-spacing: -0.01em;
@@ -643,12 +653,13 @@ button {
 
 .tuiles {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.7rem;
 }
 
 .tuile {
   display: flex;
-  flex: 1 1 0;
+  flex: 1 1 6.5rem;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
@@ -658,7 +669,7 @@ button {
 }
 
 .tuile-nombre {
-  font-size: 1.6rem;
+  font-size: clamp(1.25rem, 9vw, 1.6rem);
   line-height: 1.1;
   font-weight: 800;
   color: var(--accent-fonce);
@@ -723,7 +734,7 @@ button {
   min-width: 56px;
   height: 56px;
   padding: 0;
-  border: 2px solid var(--bordure);
+  border: 2px solid var(--contour);
   border-radius: var(--rayon-petit);
   background: var(--fond);
   color: var(--accent-fonce);
@@ -755,7 +766,6 @@ button {
 }
 
 .fermer {
-  border-color: var(--carte);
   border-radius: 50%;
   background: var(--carte);
   color: var(--accent-fonce);
@@ -1005,6 +1015,7 @@ button {
 }
 
 .lecon-a-venir {
+  border-color: var(--contour);
   background: transparent;
   border-style: dashed;
   color: var(--texte-doux);
