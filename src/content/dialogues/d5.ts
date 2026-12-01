@@ -26,8 +26,8 @@ export const d5: Dialogue[] = [
       },
       {
         who: 'other',
-        en: 'Here is your key. Breakfast is at seven.',
-        fr: 'Voici votre clé. Le petit-déjeuner est à sept heures.',
+        en: 'Here is your key. Room five, on the left.',
+        fr: 'Voici votre clé. Chambre cinq, à gauche.',
       },
       {
         who: 'you',
@@ -44,7 +44,7 @@ export const d5: Dialogue[] = [
     title: 'Perdu dans la rue',
     place: 'Dans la rue',
     turns: [
-      { who: 'other', en: 'Hello! Are you OK?', fr: 'Bonjour ! Vous allez bien ?' },
+      { who: 'other', en: 'Hello! Are you OK?', fr: 'Bonjour ! Tout va bien ?' },
       {
         who: 'you',
         en: 'No, I am lost. Can you help me?',
@@ -54,11 +54,15 @@ export const d5: Dialogue[] = [
       { who: 'other', en: 'Yes, OK. Where do you want to go?', fr: "Oui, d'accord. Où voulez-vous aller ?" },
       {
         who: 'you',
-        en: 'Where is the station, please?',
-        fr: "Où est la gare, s'il vous plaît ?",
+        en: 'The station, please. Is it far?',
+        fr: "La gare, s'il vous plaît. C'est loin ?",
         wrong: ['It is ten euros, thank you.', 'I am from France, and you?'],
       },
-      { who: 'other', en: 'It is far. The taxi is on the right.', fr: "C'est loin. Le taxi est à droite." },
+      {
+        who: 'other',
+        en: 'Yes, it is far. Taxis are on the right.',
+        fr: "Oui, c'est loin. Les taxis sont à droite.",
+      },
       {
         who: 'you',
         en: 'OK. Thank you very much!',

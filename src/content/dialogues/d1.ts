@@ -7,14 +7,14 @@ export const d1: Dialogue[] = [
     themeId: 't1',
     afterLesson: 't1-l3',
     title: "Bonsoir à l'hôtel",
-    place: "À l'hôtel",
+    place: "À l'accueil de l'hôtel",
     turns: [
       { who: 'other', en: 'Good evening! How are you?', fr: 'Bonsoir ! Comment allez-vous ?' },
       {
         who: 'you',
         en: 'I am fine, thank you.',
         fr: 'Je vais bien, merci.',
-        wrong: ['Thank you, goodbye.', 'Sorry, excuse me.'],
+        wrong: ["You're welcome, good night.", 'Sorry, excuse me, goodbye.'],
       },
       { who: 'other', en: 'Here you are.', fr: 'Tenez, voilà.' },
       {
@@ -30,13 +30,13 @@ export const d1: Dialogue[] = [
     themeId: 't1',
     afterLesson: 't1-l5',
     title: 'Je ne comprends pas',
-    place: 'Dans la rue',
+    place: 'Au restaurant',
     turns: [
       { who: 'other', en: 'Hello! How are you this evening?', fr: 'Bonjour ! Comment allez-vous ce soir ?' },
       {
         who: 'you',
         en: "Sorry, I don't understand.",
-        fr: 'Pardon, je ne comprends pas.',
+        fr: 'Désolé, je ne comprends pas.',
         wrong: ["You're welcome, goodbye.", 'Me too, thank you.'],
       },
       { who: 'other', en: 'Sorry! How are you?', fr: 'Pardon ! Comment allez-vous ?' },

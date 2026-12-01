@@ -7,7 +7,7 @@ export const d6: Dialogue[] = [
     id: 't6-d1',
     themeId: 't6',
     afterLesson: 't6-l3',
-    title: "Des nouvelles d'une amie",
+    title: 'Une amie et son mari',
     place: 'Dans la rue',
     turns: [
       { who: 'other', en: 'Hello, Marie! How are you?', fr: 'Bonjour, Marie ! Comment ça va ?' },
@@ -42,8 +42,8 @@ export const d6: Dialogue[] = [
     turns: [
       {
         who: 'other',
-        en: 'What do you like? I love cooking.',
-        fr: "Qu'est-ce que tu aimes ? Moi, j'adore la cuisine.",
+        en: 'What do you like to do? I love cooking.',
+        fr: "Qu'est-ce que tu aimes faire ? Moi, j'adore la cuisine.",
       },
       {
         who: 'you',

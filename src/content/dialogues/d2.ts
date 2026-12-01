@@ -19,7 +19,7 @@ export const d2: Dialogue[] = [
         who: 'you',
         en: 'Hello, my name is Marie.',
         fr: "Bonjour, je m'appelle Marie.",
-        wrong: ['I am a little tired.', 'Thank you, goodbye, Tom.'],
+        wrong: ['I am a little tired.', 'Very well, thank you, Tom.'],
       },
       {
         who: 'other',
@@ -34,13 +34,13 @@ export const d2: Dialogue[] = [
       },
       {
         who: 'other',
-        en: 'I am from London. How are you?',
-        fr: 'Je viens de Londres. Comment allez-vous ?',
+        en: 'I am from London. Are you happy here?',
+        fr: 'Je viens de Londres. Vous êtes content ici ?',
       },
       {
         who: 'you',
-        en: 'Very well, thank you.',
-        fr: 'Très bien, merci.',
+        en: 'Yes, very happy. Thank you.',
+        fr: 'Oui, très content. Merci.',
         wrong: ['I live in France.', 'My name is Marie.'],
       },
     ],
@@ -54,8 +54,8 @@ export const d2: Dialogue[] = [
     turns: [
       {
         who: 'other',
-        en: 'What do you do? Do you work?',
-        fr: 'Que faites-vous dans la vie ? Vous travaillez ?',
+        en: 'Hello! What do you do? Do you work?',
+        fr: 'Bonjour ! Que faites-vous dans la vie ? Vous travaillez ?',
       },
       {
         who: 'you',
@@ -70,20 +70,20 @@ export const d2: Dialogue[] = [
       },
       {
         who: 'you',
-        en: "Sorry, I don't understand. Please speak slowly.",
-        fr: "Pardon, je ne comprends pas. Parlez lentement, s'il vous plaît.",
-        wrong: ['Nice to meet you. This is my friend.', 'Thank you very much. Good night.'],
+        en: 'Sorry, what does it mean?',
+        fr: "Désolé, qu'est-ce que ça veut dire ?",
+        wrong: ['Thank you very much. Good night.', 'This is my friend.'],
       },
       {
         who: 'other',
-        en: 'Sorry! I work in London. I am a teacher.',
-        fr: 'Pardon ! Je travaille à Londres. Je suis professeur.',
+        en: 'A teacher? Professeur, in French!',
+        fr: '« Teacher » ? Professeur, en français !',
       },
       {
         who: 'you',
         en: 'OK, I understand. Thank you.',
         fr: "D'accord, je comprends. Merci.",
-        wrong: ['Hello, nice to meet you.', 'No, thank you. Not really.'],
+        wrong: ['Hello, nice to meet you.', 'Not bad, and you?'],
       },
     ],
   },

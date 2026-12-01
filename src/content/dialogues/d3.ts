@@ -14,7 +14,7 @@ export const d3: Dialogue[] = [
       {
         who: 'you',
         en: 'Sorry, not on Monday.',
-        fr: 'Pardon, pas lundi.',
+        fr: 'Désolé, pas lundi.',
         wrong: ['Very well, thank you.', 'I live in France.'],
       },
       { who: 'other', en: 'OK. Friday or Saturday?', fr: "D'accord. Vendredi ou samedi ?" },
