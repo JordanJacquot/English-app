@@ -89,11 +89,13 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'done'>): v
       list,
       el('div', { class: 'fin-boutons' }, [
         dialogue && dialogueOffer(app, dialogue),
+        // Un seul bouton principal à la fois : « Jouer » quand une conversation est proposée, sinon « Continuer ».
         following.cards.length > 0 &&
-          button({ class: 'bouton bouton-principal' }, () => app.go({ name: 'session', plan: following }), [
-            el('span', { class: 'bouton-titre', text: T.done.continue }),
-            icon('arrow'),
-          ]),
+          button(
+            { class: `bouton ${dialogue ? 'bouton-secondaire' : 'bouton-principal'}` },
+            () => app.go({ name: 'session', plan: following }),
+            [el('span', { class: 'bouton-titre', text: T.done.continue }), icon('arrow')],
+          ),
         button({ class: 'bouton bouton-secondaire', text: T.done.stop }, () => app.go({ name: 'home' })),
       ]),
     ]),

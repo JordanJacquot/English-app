@@ -229,6 +229,9 @@ describe('feuille de style', () => {
     // l'apprenante (bulle pleine d'accent).
     ['texte-doux', 'carte'],
     ['sur-accent', 'accent'],
+    // Relier : le mot choisi (texte sur la teinte de carte) et le mot relié (texte et coche sur le fond juste).
+    ['texte', 'carte'],
+    ['juste-texte', 'juste-fond'],
   ];
   const MARK_PAIRS: [string, string][] = [
     ['focus', 'fond'],
@@ -246,6 +249,11 @@ describe('feuille de style', () => {
     ['contour', 'carte'],
     // La pastille jaune de la carte d'accent.
     ['touche', 'vedette-fond'],
+    // Relier : le contour épais du mot choisi et son point sur la teinte de carte, sur la page ; le contour du mot
+    // relié sur la page.
+    ['accent', 'carte'],
+    ['accent', 'fond'],
+    ['juste-trait', 'fond'],
   ];
 
   it('chaque variable de couleur utilisée par une règle figure dans au moins une paire contrôlée', () => {
@@ -309,6 +317,20 @@ describe('feuille de style', () => {
     for (const sel of ['\\.memoire', '\\.memoire-carte', '\\.relier']) expect(rule(sel)).not.toMatch(/overflow/);
     expect(rule('\\.memoire-carte')).toMatch(/min-height:\s*72px/);
     expect(rule('\\.relier')).toMatch(/column-gap:\s*clamp\(24px, 8vw, 7rem\)/);
+  });
+
+  it('Relier : un mot choisi (contour d’accent épais, fond de carte) ne ressemble pas à un mot relié (fond juste, trait fin)', () => {
+    const rule = (sel: string): string => new RegExp(`(^|\\n)${sel}\\s*\\{([^}]*)\\}`).exec(withoutComments)![2];
+    const chosen = rule("\\.relier-mot\\[aria-pressed='true'\\]");
+    expect(chosen).toMatch(/border-color:\s*var\(--accent\)/);
+    expect(chosen).toMatch(/background:\s*var\(--carte\)/);
+    // Contour épais : la bordure de 2 px plus un anneau intérieur de 2 px.
+    expect(chosen).toMatch(/box-shadow:\s*inset 0 0 0 2px var\(--accent\)/);
+    const matched = rule('\\.relier-mot\\.etat-juste');
+    expect(matched).toMatch(/border-color:\s*var\(--juste-trait\)/);
+    expect(matched).toMatch(/background:\s*var\(--juste-fond\)/);
+    expect(matched).toMatch(/color:\s*var\(--juste-texte\)/);
+    expect(matched).toMatch(/box-shadow:\s*none/);
   });
 
   it('les grands titres ont une taille bornée par la largeur de l’écran', () => {

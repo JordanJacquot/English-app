@@ -220,20 +220,28 @@ export function previewDaily(p: Progress, today: Day): DailyPreview {
   return { ...base, kind: 'daily', fresh: sel.fresh.length, review: sel.reviews.length };
 }
 
+/** Sans voix anglaise, le type qui remplace une carte qui demande d'entendre le mot. */
+const UNHEARD: Partial<Record<CardType, CardType>> = { listen: 'recognize', spell: 'translate' };
+
 /**
- * Sans voix anglaise : une carte écouter serait un tirage au hasard. Elle est retirée si son élément a déjà une
- * carte reconnaître dans la séance, sinon elle devient une carte reconnaître (l'anglais est affiché). Une même
- * paire (élément, type) n'apparaît donc jamais deux fois. Le reste de la séance ne change pas.
+ * Sans voix anglaise : une carte écouter serait un tirage au hasard, et épeler demanderait d'écrire un mot qu'on
+ * n'entend pas. Une carte écouter devient une carte reconnaître (l'anglais est affiché), une carte épeler une carte
+ * traduire (choix tirés avec `rng`) ; elle est retirée si son élément a déjà une carte de ce type dans la séance.
+ * Une même paire (élément, type) n'apparaît donc jamais deux fois. Le reste de la séance ne change pas.
  */
-export function withoutListen(plan: SessionPlan): SessionPlan {
-  const recognized = new Set(plan.cards.filter((c) => c.type === 'recognize').map((c) => c.item.id));
+export function withoutListen(plan: SessionPlan, rng: Rng): SessionPlan {
+  const present = new Set(plan.cards.map((c) => `${c.type}:${c.item.id}`));
   const cards: Card[] = [];
   for (const c of plan.cards) {
-    if (c.type !== 'listen') cards.push(c);
-    else if (!recognized.has(c.item.id)) {
-      recognized.add(c.item.id);
-      cards.push({ ...c, type: 'recognize' });
+    const type = UNHEARD[c.type];
+    if (type === undefined) {
+      cards.push(c);
+      continue;
     }
+    const key = `${type}:${c.item.id}`;
+    if (present.has(key)) continue;
+    present.add(key);
+    cards.push(type === 'recognize' ? { ...c, type } : card(type, c.item, rng));
   }
   return { ...plan, cards };
 }

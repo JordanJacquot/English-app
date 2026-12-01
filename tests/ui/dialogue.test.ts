@@ -496,6 +496,12 @@ describe('écran de fin : une petite conversation', () => {
     const all = buttons();
     expect(all.indexOf(play)).toBeLessThan(all.indexOf(button(T.done.continue)));
     expect(all.indexOf(play)).toBeLessThan(all.indexOf(button(T.done.stop)));
+    // Un seul bouton principal : « Jouer » ; « Continuer » et « C'est bon pour aujourd'hui » passent au second plan.
+    expect(root.querySelectorAll('.fin .bouton-principal')).toHaveLength(1);
+    expect(play.classList.contains('bouton-principal')).toBe(true);
+    expect(button(T.done.continue).classList.contains('bouton-secondaire')).toBe(true);
+    expect(button(T.done.continue).classList.contains('bouton-principal')).toBe(false);
+    expect(button(T.done.stop).classList.contains('bouton-secondaire')).toBe(true);
     play.click();
     expect(root.querySelector<HTMLElement>('main')!.dataset.conversation).toBe(D1.id);
   }, 30_000);
@@ -514,6 +520,10 @@ describe('écran de fin : une petite conversation', () => {
     await playLesson(app, 't1-l2');
     expect(root.querySelector('.ecran.fin')).not.toBeNull();
     expect(offer()).toBeNull();
+    // Sans conversation proposée, « Continuer » reste le bouton principal, le seul.
+    expect(root.querySelectorAll('.fin .bouton-principal')).toHaveLength(1);
+    expect(button(T.done.continue).classList.contains('bouton-principal')).toBe(true);
+    expect(button(T.done.stop).classList.contains('bouton-secondaire')).toBe(true);
   }, 30_000);
 
   it('rien quand une leçon déjà faite est refaite', async () => {

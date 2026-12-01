@@ -95,9 +95,12 @@ export async function startApp(
   root: HTMLElement,
   deps: { voice: Voice; store: KeyValueStore; rng: Rng; now: () => Date; orientation?: Orientation },
 ): Promise<App> {
-  const progress = await loadProgress(deps.store);
   // Sans sens de l'écran fourni (essais), rien ne tourne.
   const orientation = deps.orientation ?? NO_ROTATION;
+  // Le manifeste ne bloque plus l'écran à la verticale : l'appli l'impose elle-même, sauf pendant « Relier ».
+  // Demandé avant tout le reste, pour que l'appli soit droite le plus tôt possible.
+  void orientation.lockPortrait();
+  const progress = await loadProgress(deps.store);
   applyTextSize(progress.settings.textSize);
   applyTheme(progress.settings.theme);
   let current: ScreenName = 'home';
@@ -180,8 +183,6 @@ export async function startApp(
     checkVoice();
   }
 
-  // Le manifeste ne bloque plus l'écran à la verticale : l'appli l'impose elle-même, sauf pendant « Relier ».
-  void orientation.lockPortrait();
   onBackButton(() => app.back());
   document.addEventListener('visibilitychange', onVisibility);
   app.go({ name: 'home' });

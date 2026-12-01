@@ -259,16 +259,41 @@ function play(
     showNext(shown, onNext);
   }
 
+  /** Abandonne le geste en cours, s'il y en a un : son trait disparaît, et le mot qu'il avait choisi est lâché. */
+  function dropDrag(): void {
+    if (drag?.line) {
+      drag.line.remove();
+      select(null);
+    }
+    drag = null;
+  }
+
   // Tracer du doigt : un appui sur un mot (ou son point) part de son point ; le trait suit le doigt ; lâché sur un
   // mot de l'autre colonne, la paire est essayée ; lâché ailleurs, le trait disparaît.
   // Un appui simple est traité ici, au lever du doigt, sans dépendre de l'endroit où le navigateur envoie le clic.
   // Le pointeur n'est capturé que quand un tracé commence vraiment.
+  // Un nouvel appui repart toujours de zéro : un geste dont le lâcher s'est perdu (souris ou stylet sorti du jeu)
+  // ne bloque jamais la suite.
   board.addEventListener('pointerdown', (e) => {
     if (e.button > 0) return;
     pointerDone = false;
+    dropDrag();
     const w = wordOf(e.target);
-    if (!w || isOver() || found.has(w.item.id) || drag !== null) return;
+    if (!w || isOver() || found.has(w.item.id)) return;
     drag = { word: w, pointer: e.pointerId, x: e.clientX, y: e.clientY, line: null };
+  });
+
+  // Lâché hors du jeu, sans capture (le geste n'était pas encore un tracé) : le jeu ne le reçoit pas, la fenêtre si.
+  // Le geste est abandonné, sans rien choisir. Ces écouteurs partent avec le jeu.
+  const endOutside = (e: PointerEvent): void => {
+    if (drag === null || e.pointerId !== drag.pointer) return;
+    if (e.target instanceof Node && board.contains(e.target)) return;
+    dropDrag();
+  };
+  window.addEventListener('pointerup', endOutside, { signal: life.signal });
+  window.addEventListener('pointercancel', endOutside, { signal: life.signal });
+  board.addEventListener('lostpointercapture', (e) => {
+    if (drag !== null && e.pointerId === drag.pointer) dropDrag();
   });
 
   // Le clic après un appui du doigt, sur un mot (après son propre écouteur) ou sur le jeu : il ne compte plus.
@@ -312,11 +337,7 @@ function play(
     if (target && target.side !== word.side && !found.has(target.item.id) && !isOver()) attempt(word, target);
   });
 
-  board.addEventListener('pointercancel', () => {
-    drag?.line?.remove();
-    if (drag?.line) select(null);
-    drag = null;
-  });
+  board.addEventListener('pointercancel', dropDrag);
 
   /**
    * Garde le jeu dans l'écran sans défilement : tant que rien n'est relié, on enlève des paires si le bas dépasse

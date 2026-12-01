@@ -12,7 +12,9 @@ import {
   withoutListen,
   type Card,
   type CardType,
+  type SessionPlan,
 } from '../../src/core/session';
+import { pickChoices } from '../../src/core/choices';
 import { allLessons } from '../../src/content';
 import type { Item, Lesson } from '../../src/content/types';
 import { addDays, type Day } from '../../src/core/dates';
@@ -20,7 +22,7 @@ import { emptyProgress, type Progress } from '../../src/core/progress';
 import type { ItemState } from '../../src/core/srs';
 import { seeded } from '../helpers/rng';
 import { PLAN_DAY, planStates, planText } from '../helpers/plan-states';
-import { canSpell, gapAnswer, gapCard, spellTarget } from '../../src/core/exercises';
+import { canSpell, gapAnswer, gapCard, spellCard, spellTarget, trueFalseCard } from '../../src/core/exercises';
 import { plansBefore } from '../helpers/plans-avant';
 
 const today: Day = '2026-12-01';
@@ -401,7 +403,7 @@ describe('sans voix anglaise', () => {
     p.lessonsDone = [];
     const plan = planDaily(p, today, seeded(1));
     expect(count(plan.cards, 'listen')).toBeGreaterThan(0);
-    const out = withoutListen(plan);
+    const out = withoutListen(plan, seeded(1));
     expect(count(out.cards, 'listen')).toBe(0);
     expect(new Set(out.cards.map(key)).size).toBe(out.cards.length);
     // Une révision écouter sans carte reconnaître du même élément devient une carte reconnaître.
@@ -412,10 +414,39 @@ describe('sans voix anglaise', () => {
 
   it('une carte écouter dont l’élément a déjà une carte reconnaître est retirée', () => {
     const plan = planLesson(emptyProgress(), lessons[0].id, seeded(1));
-    const out = withoutListen(plan);
+    const out = withoutListen(plan, seeded(1));
     expect(count(out.cards, 'listen')).toBe(0);
     expect(count(out.cards, 'recognize')).toBe(count(plan.cards, 'recognize'));
     expect(out.cards).toHaveLength(plan.cards.length - count(plan.cards, 'listen'));
+  });
+
+  it('épeler devient traduire, ou disparaît si l’élément a déjà sa carte traduire ; vrai ou faux reste', () => {
+    const [a, b] = programItems.filter(canSpell);
+    const rng = seeded(4);
+    const translateB: Card = { type: 'translate', item: b, choices: pickChoices(b, 'en', rng) };
+    const tf = trueFalseCard(a, rng);
+    const plan: SessionPlan = {
+      kind: 'daily',
+      scored: true,
+      lessonId: null,
+      cards: [spellCard(a, rng), translateB, tf, spellCard(b, rng)],
+    };
+    const out = withoutListen(plan, seeded(2));
+    expect(count(out.cards, 'spell')).toBe(0);
+    expect(new Set(out.cards.map(key)).size).toBe(out.cards.length);
+    expect(out.cards.map(key)).toEqual([`translate:${a.id}`, `translate:${b.id}`, `truefalse:${a.id}`]);
+    // La carte traduire venue d'épeler a ses 3 choix en anglais, la bonne réponse comprise.
+    const fromSpell = out.cards[0];
+    expect(fromSpell.choices).toHaveLength(3);
+    expect(fromSpell.choices).toContain(a.en);
+    expect(out.cards[1]).toBe(translateB);
+    expect(out.cards[2]).toBe(tf);
+  });
+
+  it('sans carte écouter ni épeler, la séance ne change pas', () => {
+    const plan = planDaily(emptyProgress(), today, seeded(1));
+    const noListen = { ...plan, cards: plan.cards.filter((c) => c.type !== 'listen') };
+    expect(withoutListen(noListen, seeded(1))).toEqual(noListen);
   });
 });
 

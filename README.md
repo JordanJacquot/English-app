@@ -82,7 +82,7 @@ signature est un secret du dépôt, jamais dans le code.
 
 - `src/content` : les leçons (un fichier par thème).
 - `src/core` : la logique pure (révision, composition d'une séance, correction), sans affichage.
-- `src/platform` : la voix, le micro, le stockage et le bouton retour du téléphone.
+- `src/platform` : la voix, le micro, le stockage, le bouton retour et le sens de l'écran du téléphone.
 - `src/ui` : les écrans, les cartes, les textes et les styles.
 - `tests` : les tests, qui suivent la même organisation.
 - `android` : le projet Android généré par Capacitor.

@@ -59,14 +59,16 @@ export function render(
   function show(f: Face): void {
     f.up = true;
     f.card.classList.add('retournee', f.side === 'en' ? 'memoire-en' : 'memoire-fr');
-    f.card.removeAttribute('aria-label');
+    const word = f.side === 'en' ? f.item.en : fr(f.item.fr);
+    // L'étiquette visible est abrégée pour tenir ; le lecteur d'écran lit la langue en toutes lettres.
+    f.card.setAttribute('aria-label', f.side === 'en' ? T.games.faceEn(word) : T.games.faceFr(word));
     f.card.replaceChildren(
-      el('span', { class: 'memoire-langue', text: f.side === 'en' ? T.games.tagEn : T.games.tagFr }),
       el('span', {
-        class: 'memoire-mot',
-        text: f.side === 'en' ? f.item.en : fr(f.item.fr),
-        attrs: { lang: f.side },
+        class: 'memoire-langue',
+        text: f.side === 'en' ? T.games.tagEn : T.games.tagFr,
+        attrs: { 'aria-hidden': 'true' },
       }),
+      el('span', { class: 'memoire-mot', text: word, attrs: { lang: f.side } }),
     );
   }
 

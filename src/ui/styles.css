@@ -1444,16 +1444,23 @@ button {
   background: var(--accent);
 }
 
+/* Mot choisi et mot relié ne se ressemblent jamais, même la nuit où l'accent et le vert juste sont la même menthe :
+   choisi = contour d'accent épais (bordure plus anneau intérieur de 2 px) sur la teinte de carte, sans coche ;
+   relié = fond juste, trait fin, texte juste et coche. */
 .relier-mot[aria-pressed='true'] {
   border-color: var(--accent);
   background: var(--carte);
   color: var(--texte);
   font-weight: 800;
-  box-shadow: inset 0 0 0 1px var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 .relier-mot.etat-juste {
+  border-color: var(--juste-trait);
+  background: var(--juste-fond);
+  color: var(--juste-texte);
   font-weight: 800;
+  box-shadow: none;
   cursor: default;
 }
 
@@ -1756,6 +1763,12 @@ button {
   flex-direction: column;
   gap: 0.75rem;
   margin-top: auto;
+}
+
+/* « Continuer » au second plan (une conversation est proposée) : son titre et sa flèche restent sur une ligne. */
+.fin-boutons > .bouton-secondaire {
+  flex-direction: row;
+  gap: var(--espace-2);
 }
 
 .conversation-offre {

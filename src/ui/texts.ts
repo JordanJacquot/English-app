@@ -232,6 +232,9 @@ export const T = {
     hidden: 'Carte cachée',
     tagEn: 'angl.',
     tagFr: 'fr.',
+    /** Le nom complet d'une carte visible, lu par le lecteur d'écran à la place de l'abréviation. */
+    faceEn: (word: string): string => `anglais : ${word}`,
+    faceFr: (word: string): string => `français : ${word}`,
     memoryDone: 'Bravo, toutes les paires sont trouvées !',
   },
 

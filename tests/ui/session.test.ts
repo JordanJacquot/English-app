@@ -332,6 +332,46 @@ describe('séance', () => {
     expect(saved.items[GOODBYE.id]).toBeUndefined();
   });
 
+  it.each(['croix', 'retour'] as const)(
+    '%s après la réponse à la dernière carte : la séance est finie comme par « Suivant »',
+    async (way) => {
+      const app = await open([card('recognize', HELLO)], { ...emptyProgress(), items: { [HELLO.id]: dueState(2) } });
+      choice(fr(HELLO.fr)).click();
+      if (way === 'croix') button(T.session.close).click();
+      else app.back();
+      await flush();
+      expect(onDone()).toBe(true);
+      const saved = await loadProgress(store);
+      expect(saved.lastDailyDone).toBe(TODAY);
+      expect(saved.items[HELLO.id].level).toBe(3);
+    },
+  );
+
+  it.each(['croix', 'retour'] as const)(
+    '%s après la réponse à une carte qui n’est pas la dernière : accueil, enregistrement partiel',
+    async (way) => {
+      const base = { ...emptyProgress(), items: { [HELLO.id]: dueState(2), [FINE.id]: dueState(2) } };
+      const app = await open([card('recognize', HELLO), card('recognize', FINE)], base);
+      choice(fr(HELLO.fr)).click();
+      if (way === 'croix') button(T.session.close).click();
+      else app.back();
+      await flush();
+      expect(onHome()).toBe(true);
+      const saved = await loadProgress(store);
+      expect(saved.lastDailyDone).not.toBe(TODAY);
+      expect(saved.items[HELLO.id].level).toBe(3);
+      expect(saved.items[FINE.id]).toEqual(dueState(2));
+    },
+  );
+
+  it('la croix sur la dernière carte pas encore répondue : accueil, rien de fini', async () => {
+    await open([card('recognize', HELLO)], { ...emptyProgress(), items: { [HELLO.id]: dueState(2) } });
+    button(T.session.close).click();
+    await flush();
+    expect(onHome()).toBe(true);
+    expect((await loadProgress(store)).lastDailyDone).not.toBe(TODAY);
+  });
+
   it("séance sans carte ouverte par erreur : retour direct à l'accueil", async () => {
     await open([]);
     expect(onHome()).toBe(true);
@@ -665,6 +705,16 @@ describe('sans voix anglaise sur le téléphone', () => {
     expect(root.textContent).toContain(FINE.en);
     const seen = await playToEnd();
     expect(seen).toEqual(['recognize:t1-l1-fine', 'recognize:t1-l1-hello']);
+  });
+
+  it.each([false, true])('épeler, voix anglaise %s : sans voix elle devient traduire, avec voix elle reste', async (has) => {
+    voice.englishVoice = has;
+    const p = { ...emptyProgress(), items: { [HELLO.id]: dueState(4) }, seenIntros: ['spell' as CardType] };
+    const app = await startSettled(p);
+    expect(app.hasVoice).toBe(has);
+    app.go({ name: 'session', plan: plan([spellCard(HELLO, seeded(1))]) });
+    await flush();
+    expect(shown()).toEqual(has ? { type: 'spell', item: null } : { type: 'translate', item: HELLO });
   });
 });
 

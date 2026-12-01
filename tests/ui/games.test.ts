@@ -292,6 +292,22 @@ describe('Relier : le jeu', () => {
     expect(root.querySelectorAll('.relier [aria-pressed="true"]')).toHaveLength(0);
   });
 
+  it('un mot choisi et un mot relié ne se ressemblent pas : seul le relié porte la coche et l’état juste', async () => {
+    await openMatch();
+    en(HELLO).click();
+    frWord(HELLO).click();
+    en(GOODBYE).click();
+    const chosen = en(GOODBYE);
+    expect(pressed(chosen)).toBe(true);
+    expect(chosen.querySelector('[data-icone="check"]')).toBeNull();
+    expect(chosen.classList.contains('etat-juste')).toBe(false);
+    for (const b of [en(HELLO), frWord(HELLO)]) {
+      expect(done(b)).toBe(true);
+      expect(pressed(b)).toBe(false);
+      expect(b.querySelector('[data-icone="check"]')).not.toBeNull();
+    }
+  });
+
   it('toutes les paires : bravo, « Suivant », puis la fin ; aucun niveau ne change', async () => {
     const p = learned(MATCH_GROUP);
     await open([matchCard()], p);
@@ -482,6 +498,90 @@ describe('Relier : tracer du doigt', () => {
     frWord(HELLO).click();
     expect(root.querySelectorAll('.relier-traits .relier-juste, .relier-traits .relier-faux')).toHaveLength(0);
     expect(pressed(en(HELLO))).toBe(true);
+  });
+
+  /** Un événement de pointeur reçu par la fenêtre seule : le doigt, la souris ou le stylet lâché hors du jeu. */
+  function outside(type: string, x: number, y: number): void {
+    window.dispatchEvent(
+      new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, clientX: x, clientY: y, button: 0 }),
+    );
+  }
+
+  /** Trace du point anglais de `from` jusqu'à sa traduction `to`, lâché dessus. */
+  function drawPair(from: Item, to: Item): void {
+    const board = root.querySelector('.relier')!;
+    const start = en(from);
+    const row = words('en').indexOf(start);
+    pointer('pointerdown', start.querySelector('.relier-point')!, 205, 35 + row * 60);
+    pointer('pointermove', board, 300, 100);
+    releaseOver(frWord(to).querySelector('.relier-texte'));
+    pointer('pointerup', board, 450, 50);
+  }
+
+  it('appui sur un mot, lâché hors du jeu (souris, stylet) : ensuite appui puis appui et tracé marchent', async () => {
+    await openMatch();
+    layout();
+    pointer('pointerdown', en(HELLO), 205, 35);
+    outside('pointerup', 900, 700);
+    expect(root.querySelectorAll('.relier [aria-pressed="true"]')).toHaveLength(0);
+    en(GOODBYE).click();
+    frWord(GOODBYE).click();
+    expect(done(en(GOODBYE))).toBe(true);
+    expect(pressed(en(HELLO))).toBe(false);
+    drawPair(FINE, FINE);
+    expect(lines('juste')).toHaveLength(2);
+    expect(done(en(FINE))).toBe(true);
+    expect(done(en(HELLO))).toBe(false);
+    expect(pressed(en(HELLO))).toBe(false);
+  });
+
+  it.each(['pointerup', 'pointercancel'])('après un %s hors du jeu, l’appui suivant choisit son propre mot', async (type) => {
+    await openMatch();
+    layout();
+    pointer('pointerdown', en(HELLO), 205, 35);
+    outside(type, 900, 700);
+    const goodbye = en(GOODBYE);
+    pointer('pointerdown', goodbye, 205, 95);
+    pointer('pointerup', goodbye, 205, 95);
+    expect(pressed(goodbye)).toBe(true);
+    expect(pressed(en(HELLO))).toBe(false);
+  });
+
+  it('un nouvel appui repart de zéro, même si un appui précédent n’a jamais été lâché', async () => {
+    await openMatch();
+    layout();
+    pointer('pointerdown', en(HELLO), 205, 35);
+    // Le lâcher s'est perdu (ni le jeu ni la fenêtre ne l'ont reçu).
+    drawPair(FINE, FINE);
+    expect(done(en(FINE))).toBe(true);
+    expect(done(en(HELLO))).toBe(false);
+  });
+
+  it('capture du pointeur perdue pendant un tracé : le trait en cours disparaît, rien n’est choisi', async () => {
+    await openMatch();
+    layout();
+    const board = root.querySelector('.relier')!;
+    pointer('pointerdown', en(HELLO), 205, 35);
+    pointer('pointermove', board, 300, 100);
+    expect(lines('en-cours')).toHaveLength(1);
+    board.dispatchEvent(new PointerEvent('lostpointercapture', { bubbles: true, pointerId: 1 }));
+    expect(lines('en-cours')).toHaveLength(0);
+    expect(root.querySelectorAll('.relier [aria-pressed="true"]')).toHaveLength(0);
+    drawPair(GOODBYE, GOODBYE);
+    expect(done(en(GOODBYE))).toBe(true);
+    expect(lines('juste')).toHaveLength(1);
+  });
+
+  it('les écouteurs posés sur la fenêtre partent avec le jeu', async () => {
+    const add = vi.spyOn(window, 'addEventListener');
+    await openMatch();
+    const signals = add.mock.calls
+      .filter(([type]) => type === 'pointerup' || type === 'pointercancel')
+      .map(([, , opts]) => (opts as AddEventListenerOptions | undefined)?.signal);
+    expect(signals).toHaveLength(2);
+    expect(signals.every((s) => s !== undefined && !s.aborted)).toBe(true);
+    button(T.session.close).click();
+    expect(signals.every((s) => s!.aborted)).toBe(true);
   });
 
   it('un tout petit mouvement reste un appui (le clic choisit le mot)', async () => {
@@ -800,6 +900,46 @@ describe('Relier : retour à la verticale par chaque chemin', () => {
     await start();
     expect(orientation.calls).toEqual(['portrait']);
   });
+
+  it('au démarrage, la verticale est demandée avant même la lecture de la progression', async () => {
+    const order: string[] = [];
+    const read = store.get.bind(store);
+    store.get = async (key: string) => {
+      order.push('lecture');
+      return read(key);
+    };
+    const lock = orientation.lockPortrait.bind(orientation);
+    orientation.lockPortrait = async () => {
+      order.push('verticale');
+      return lock();
+    };
+    await start();
+    expect(order[0]).toBe('verticale');
+    expect(order).toContain('lecture');
+    expect(orientation.calls).toEqual(['portrait']);
+  });
+
+  it.each(['croix', 'retour'] as const)(
+    '%s sur le bravo du dernier jeu : la séance est finie comme par « Suivant »',
+    async (way) => {
+      const p = learned(MATCH_GROUP);
+      const app = await open([matchCard()], p);
+      button(T.games.turnDone).click();
+      for (const it of MATCH_GROUP) {
+        en(it).click();
+        frWord(it).click();
+      }
+      expect(band()!.textContent).toContain(T.games.matchDone);
+      if (way === 'croix') button(T.session.close).click();
+      else app.back();
+      await flush();
+      expect(onDone()).toBe(true);
+      expect(orientation.calls).toEqual(['landscape', 'portrait']);
+      const saved = await loadProgress(store);
+      expect(saved.lastDailyDone).toBe(TODAY);
+      for (const it of MATCH_GROUP) expect(saved.items[it.id]).toEqual(p.items[it.id]);
+    },
+  );
 });
 
 // ---------- Paires cachées ----------
@@ -873,14 +1013,20 @@ describe('Paires cachées', () => {
     voice.calls.length = 0;
     cards()[e].click();
     expect(faceUp(cards()[e])).toBe(true);
-    expect(cards()[e].getAttribute('aria-label')).toBeNull();
+    // Le nom lu par le lecteur d'écran est en toutes lettres ; l'abréviation visible lui est cachée.
+    expect(cards()[e].getAttribute('aria-label')).toBe(T.games.faceEn(faces[e].it.en));
+    expect(T.games.faceEn('house')).toBe('anglais : house');
     expect(faceText(cards()[e])).toBe(faces[e].it.en);
     expect(cards()[e].querySelector('.memoire-langue')!.textContent).toBe(T.games.tagEn);
+    expect(cards()[e].querySelector('.memoire-langue')!.getAttribute('aria-hidden')).toBe('true');
     expect(cards()[e].querySelector('.memoire-mot')!.getAttribute('lang')).toBe('en');
     expect(voice.spoken()).toEqual([faces[e].it.en]);
     cards()[f].click();
     expect(cards()[f].classList.contains('memoire-fr')).toBe(true);
     expect(cards()[f].querySelector('.memoire-langue')!.textContent).toBe(T.games.tagFr);
+    expect(cards()[f].querySelector('.memoire-langue')!.getAttribute('aria-hidden')).toBe('true');
+    expect(cards()[f].getAttribute('aria-label')).toBe(T.games.faceFr(fr(faces[f].it.fr)));
+    expect(T.games.faceFr('maison')).toBe('français : maison');
     expect(voice.spoken()).toEqual([faces[e].it.en]);
   });
 
@@ -982,7 +1128,7 @@ describe('Paires cachées', () => {
     expect(onHome()).toBe(true);
     // La minuterie n'a plus touché aux cartes quittées : elles sont restées comme on les a laissées.
     expect(faceUp(a) && faceUp(b)).toBe(true);
-    expect(a.getAttribute('aria-label')).toBeNull();
+    expect(a.getAttribute('aria-label')).not.toBe(T.games.hidden);
   });
 
   it('la présentation « Nouveau jeu » vient d’abord, la première fois', async () => {

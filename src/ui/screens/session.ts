@@ -66,8 +66,8 @@ type MatchPhase = 'off' | 'step' | 'game';
  * `base`, la progression au début de la séance, pour ne jamais rien compter deux fois.
  */
 export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>): void {
-  // Sans voix anglaise, une carte écouter ne serait qu'un tirage au hasard : on lit à la place.
-  const plan = app.hasVoice === false ? withoutListen(screen.plan) : screen.plan;
+  // Sans voix anglaise, écouter et épeler demanderaient d'entendre le mot : on lit à la place.
+  const plan = app.hasVoice === false ? withoutListen(screen.plan, app.rng) : screen.plan;
   if (plan.cards.length === 0) {
     app.go({ name: 'home' });
     return;
@@ -159,7 +159,15 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
     void app.voice.stop();
   }
 
+  /**
+   * La croix ou le retour du téléphone. Sur la dernière carte déjà répondue (le bravo d'un jeu compris), plus rien
+   * n'est à jouer : la séance est finie comme par « Suivant ». Sinon, enregistrement partiel et accueil.
+   */
   function close(): void {
+    if (state.answered && next(state).done) {
+      finish();
+      return;
+    }
     leave();
     save(false);
     app.go({ name: 'home' });
