@@ -78,7 +78,7 @@ export const s5: Dialogue[] = [
     title: 'En taxi pour la gare',
     place: 'Dans un taxi',
     turns: [
-      { who: 'other', en: 'Hello! Where do you want to go?', fr: 'Bonjour ! Où voulez-vous aller ?' },
+      { who: 'other', en: 'Hello! Taxi? Where do you want to go?', fr: 'Bonjour ! Un taxi ? Où voulez-vous aller ?' },
       {
         who: 'you',
         en: 'The station, please.',
@@ -99,8 +99,8 @@ export const s5: Dialogue[] = [
       { who: 'other', en: 'It is ten euros. Cash or card?', fr: "C'est dix euros. En espèces ou par carte ?" },
       {
         who: 'you',
-        en: 'Cash, please. Here you are.',
-        fr: "En espèces, s'il vous plaît. Tenez.",
+        en: 'Cash, please. Thank you.',
+        fr: "En espèces, s'il vous plaît. Merci.",
         wrong: ['A salad, please. And bread.', 'My passport, please. Room six.'],
       },
     ],

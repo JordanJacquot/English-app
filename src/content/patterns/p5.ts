@@ -6,13 +6,13 @@ export const p5: Pattern[] = [
   {
     id: 't5-l1-p1',
     lessonId: 't5-l1',
-    en: 'Here is {x}.',
+    en: 'This is {x}.',
     fr: 'Voici {x}.',
     fillers: [
-      { en: 'my passport', fr: 'mon passeport' },
       { en: 'my ticket', fr: 'mon billet' },
       { en: 'my suitcase', fr: 'ma valise' },
-      { en: 'my friend', fr: 'mon ami' },
+      { en: 'my passport', fr: 'mon passeport' },
+      { en: 'my flight', fr: 'mon vol' },
     ],
   },
   {
@@ -46,7 +46,7 @@ export const p5: Pattern[] = [
     fr: "J'ai {x}.",
     fillers: [
       { en: 'the key', fr: 'la clé' },
-      { en: 'a room', fr: 'une chambre' },
+      { en: 'my ticket', fr: 'mon billet' },
       { en: 'a reservation', fr: 'une réservation' },
       { en: 'my passport', fr: 'mon passeport' },
     ],
@@ -57,7 +57,7 @@ export const p5: Pattern[] = [
     en: 'It is {x}.',
     fr: "C'est {x}.",
     fillers: [
-      { en: 'near', fr: 'près' },
+      { en: 'near here', fr: "près d'ici" },
       { en: 'far', fr: 'loin' },
       { en: 'on the left', fr: 'à gauche' },
       { en: 'straight ahead', fr: 'tout droit' },
@@ -80,7 +80,7 @@ export const p5: Pattern[] = [
     en: 'A ticket for {x}, please.',
     fr: "Un billet pour {x}, s'il vous plaît.",
     fillers: [
-      { en: 'the train', fr: 'le train' },
+      { en: 'Paris', fr: 'Paris' },
       { en: 'the bus', fr: 'le bus' },
       { en: 'tomorrow', fr: 'demain' },
       { en: 'Friday', fr: 'vendredi' },
@@ -95,7 +95,7 @@ export const p5: Pattern[] = [
       { en: 'the ticket', fr: 'le billet' },
       { en: 'the taxi', fr: 'le taxi' },
       { en: 'the room', fr: 'la chambre' },
-      { en: 'a coffee', fr: 'un café' },
+      { en: 'the train', fr: 'le train' },
     ],
   },
   {

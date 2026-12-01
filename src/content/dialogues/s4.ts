@@ -24,11 +24,11 @@ export const s4: Dialogue[] = [
         fr: "Oui, et un verre d'eau, s'il vous plaît.",
         wrong: ['Today is Friday, not Monday.', 'We live in France, and you?'],
       },
-      { who: 'other', en: 'Here you are. Four euros, please.', fr: "Voici. Quatre euros, s'il vous plaît." },
+      { who: 'other', en: 'Here you are. Four euros, please.', fr: "Voilà. Quatre euros, s'il vous plaît." },
       {
         who: 'you',
         en: 'Here you are. Thank you very much.',
-        fr: 'Voici. Merci beaucoup.',
+        fr: 'Tenez. Merci beaucoup.',
         wrong: ['Good evening, how are you?', 'I am French, and you?'],
       },
     ],

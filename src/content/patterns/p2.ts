@@ -80,7 +80,7 @@ export const p2: Pattern[] = [
     fillers: [
       { en: 'retired', fr: 'à la retraite' },
       { en: 'French', fr: 'français' },
-      { en: 'tired', fr: 'fatigué' },
+      { en: 'from Lyon', fr: 'de Lyon' },
       { en: 'happy', fr: 'content' },
     ],
   },
@@ -91,7 +91,7 @@ export const p2: Pattern[] = [
     fr: "Pouvez-vous {x}, s'il vous plaît ?",
     fillers: [
       { en: 'write your name', fr: 'écrire votre nom' },
-      { en: 'repeat that', fr: 'répéter' },
+      { en: 'speak French', fr: 'parler français' },
       { en: 'speak slowly', fr: 'parler lentement' },
     ],
   },

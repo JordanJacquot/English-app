@@ -37,8 +37,8 @@ export const s3: Dialogue[] = [
     id: 't3-s2',
     themeId: 't3',
     afterLesson: 't3-l2',
-    title: 'Payer au marché',
-    place: 'Au marché',
+    title: 'Des pêches au marché',
+    place: 'Au marché, devant les fruits',
     turns: [
       { who: 'other', en: 'Hello! Six or seven?', fr: 'Bonjour ! Six ou sept ?' },
       {

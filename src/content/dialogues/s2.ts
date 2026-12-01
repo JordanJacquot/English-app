@@ -7,7 +7,7 @@ export const s2: Dialogue[] = [
     id: 't2-s1',
     themeId: 't2',
     afterLesson: 't2-l1',
-    title: 'Présenté par un ami',
+    title: 'On vous présente Anna',
     place: 'Dans un café',
     turns: [
       {
@@ -19,7 +19,7 @@ export const s2: Dialogue[] = [
         who: 'you',
         en: 'Hello, Anna. Nice to meet you.',
         fr: 'Bonjour, Anna. Enchanté.',
-        wrong: ['Goodbye, Anna. Thank you.', 'No, thank you, Anna.'],
+        wrong: ['Goodbye, Anna. Thank you very much.', 'No, thank you, Anna. Not really.'],
       },
       {
         who: 'other',
@@ -41,7 +41,7 @@ export const s2: Dialogue[] = [
         who: 'you',
         en: 'I am fine, thank you. And you?',
         fr: 'Je vais bien, merci. Et vous ?',
-        wrong: ['This is my friend, Paul.', 'Goodbye. Thank you very much.'],
+        wrong: ['This is my friend Paul. Good night!', 'Goodbye, Anna. Thank you very much.'],
       },
     ],
   },
@@ -103,7 +103,7 @@ export const s2: Dialogue[] = [
         who: 'you',
         en: 'I am retired. And you are young!',
         fr: 'Je suis à la retraite. Et toi, tu es jeune !',
-        wrong: ['I live in France, thank you.', 'This is my friend Paul.'],
+        wrong: ['I live in France, thank you.', 'This is my friend Paul, from France.'],
       },
       {
         who: 'other',

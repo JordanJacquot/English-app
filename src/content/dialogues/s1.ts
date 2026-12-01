@@ -39,7 +39,7 @@ export const s1: Dialogue[] = [
         who: 'you',
         en: 'Thank you, goodbye.',
         fr: 'Merci, au revoir.',
-        wrong: ['Hello! How are you?', 'Sorry, excuse me.'],
+        wrong: ['Hello! How are you?', "You're welcome, goodbye."],
       },
     ],
   },

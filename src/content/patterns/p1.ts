@@ -5,13 +5,12 @@ export const p1: Pattern[] = [
   {
     id: 't1-l1-p1',
     lessonId: 't1-l1',
-    en: 'Hello, {x}! How are you?',
-    fr: 'Bonjour, {x} ! Comment ça va ?',
+    en: '{x}, how are you?',
+    fr: '{x}, comment ça va ?',
     fillers: [
+      { en: 'Hello', fr: 'Bonjour' },
+      { en: 'Good evening', fr: 'Bonsoir' },
       { en: 'Anna', fr: 'Anna' },
-      { en: 'Tom', fr: 'Tom' },
-      { en: 'Paul', fr: 'Paul' },
-      { en: 'Marie', fr: 'Marie' },
     ],
   },
   {

@@ -46,7 +46,7 @@ export const p6: Pattern[] = [
     fillers: [
       { en: 'a little', fr: 'un peu' },
       { en: 'now', fr: 'maintenant' },
-      { en: 'again', fr: 'encore' },
+      { en: 'again', fr: 'à nouveau' },
     ],
   },
   {
