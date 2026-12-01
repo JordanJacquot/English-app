@@ -5,6 +5,7 @@ import { planDaily } from '../../core/session';
 import type { App, ScreenOf } from '../app';
 import { wordLine } from '../cards/parts';
 import { button, el, fr } from '../dom';
+import { tabBar } from '../tabs';
 import { T } from '../texts';
 
 function lessonBlock(app: App, lesson: Lesson): HTMLElement | null {
@@ -37,8 +38,7 @@ export function render(app: App, root: HTMLElement, _screen: ScreenOf<'words'>):
   const learned = learnedCount(app.progress);
 
   root.append(
-    el('main', { class: 'ecran mots' }, [
-      button({ class: 'bouton bouton-secondaire', text: T.common.back }, goBack),
+    el('main', { class: 'ecran mots avec-onglets' }, [
       el('h1', { class: 'titre', text: T.words.title }),
       sections.length > 0 && learned > 0 && el('p', { class: 'aide', text: T.home.learned(learned) }),
       ...sections,
@@ -56,5 +56,6 @@ export function render(app: App, root: HTMLElement, _screen: ScreenOf<'words'>):
           ],
         ),
     ]),
+    tabBar(app, 'words'),
   );
 }

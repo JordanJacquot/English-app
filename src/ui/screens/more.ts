@@ -1,9 +1,10 @@
-import { THEMES } from '../../content';
+import { allLessons, THEMES } from '../../content';
 import type { Lesson, Theme } from '../../content/types';
 import { currentLesson, planLesson } from '../../core/session';
 import type { App, ScreenOf } from '../app';
 import { button, el, fr } from '../dom';
 import { icon } from '../icons';
+import { tabBar } from '../tabs';
 import { T } from '../texts';
 
 type State = 'faite' | 'en-cours' | 'a-venir';
@@ -19,13 +20,17 @@ function lessonRow(app: App, lesson: Lesson, state: State): HTMLElement {
   const open = () => app.go({ name: 'session', plan: planLesson(app.progress, lesson.id, app.rng) });
   const label =
     state === 'faite' ? T.more.stateDone : state === 'en-cours' ? T.more.stateCurrent : T.more.soon;
+  // Le rang de la leçon dans tout le programme, à partir de 1 ; une leçon faite montre une coche à la place.
+  const rank = allLessons().findIndex((l) => l.id === lesson.id) + 1;
 
   return el('li', { class: `lecon lecon-${state}`, attrs: { 'data-lecon': lesson.id, 'data-etat': state } }, [
-    el('div', { class: 'lecon-textes' }, [
-      el('p', { class: 'lecon-titre', text: fr(lesson.title) }),
-      el('p', { class: 'lecon-etat' }, [
-        state === 'faite' && el('span', { class: 'coche', attrs: { 'aria-hidden': 'true' } }, [icon('check')]),
-        el('span', { text: label }),
+    el('div', { class: 'lecon-haut' }, [
+      el('span', { class: 'lecon-pastille', attrs: { 'aria-hidden': 'true' } }, [
+        state === 'faite' ? icon('check') : el('span', { text: String(rank) }),
+      ]),
+      el('div', { class: 'lecon-textes' }, [
+        el('p', { class: 'lecon-titre', text: fr(lesson.title) }),
+        el('p', { class: 'lecon-etat', text: label }),
       ]),
     ]),
     state === 'faite' && button({ class: 'bouton bouton-secondaire', text: T.more.redo }, open),
@@ -51,13 +56,12 @@ function themeSection(app: App, theme: Theme, current: Lesson | null): HTMLEleme
 export function render(app: App, root: HTMLElement, _screen: ScreenOf<'more'>): void {
   const current = currentLesson(app.progress);
 
-  const main = el('main', { class: 'ecran plus' }, [
-    button({ class: 'bouton bouton-secondaire', text: T.common.back }, () => app.go({ name: 'home' })),
+  const main = el('main', { class: 'ecran plus avec-onglets' }, [
     el('h1', { class: 'titre', text: T.more.title }),
     current === null && el('p', { class: 'bravo', text: T.more.programDone }),
     ...THEMES.map((theme) => themeSection(app, theme, current)),
   ]);
-  root.append(main);
+  root.append(main, tabBar(app, 'more'));
 
   // `app.go` remonte la page juste après le rendu : on attend la fin de cet appel avant de défiler.
   if (current) {

@@ -67,6 +67,65 @@ function findButton(text: string): HTMLButtonElement {
   return b;
 }
 
+describe('Parcours : dessin et barre d’onglets', () => {
+  const badge = (l: Lesson) => row(l).querySelector<HTMLElement>('.lecon-pastille')!;
+
+  it('titre « Parcours », barre d’onglets avec Parcours marqué, place réservée', async () => {
+    await open();
+    expect(root.querySelector('h1')!.textContent).toBe('Parcours');
+    expect(T.more.title).toBe(T.tabs.more);
+    const nav = root.querySelector('nav.onglets')!;
+    expect(nav.querySelector('[aria-current="page"]')!.textContent).toBe(T.tabs.more);
+    expect(root.querySelector('main')!.classList.contains('avec-onglets')).toBe(true);
+  });
+
+  it('les onglets mènent aux autres écrans', async () => {
+    await open();
+    [...root.querySelectorAll<HTMLButtonElement>('nav.onglets button')].find((b) => b.textContent === T.tabs.words)!.click();
+    expect(root.querySelector('h1')!.textContent).toBe(T.words.title);
+  });
+
+  it('chaque leçon a une pastille ronde avec son rang dans tout le programme (1 à 30)', async () => {
+    await open();
+    expect(lessons.length).toBe(30);
+    lessons.forEach((l, i) => expect(badge(l).textContent, l.id).toBe(String(i + 1)));
+  });
+
+  it('faite : coche dans la pastille, mot « Faite » et « Refaire » ; le rang ne remplace pas la coche', async () => {
+    await open(doneProgress([lessons[0], lessons[1]]));
+    for (const l of [lessons[0], lessons[1]]) {
+      expect(badge(l).querySelector('svg')!.getAttribute('data-icone')).toBe('check');
+      expect(row(l).querySelector('.lecon-etat')!.textContent).toBe(T.more.stateDone);
+      expect(rowButtons(l)).toEqual([T.more.redo]);
+    }
+  });
+
+  it('en cours : pastille d’accent, ligne mise en avant, mot « En cours » et bouton principal', async () => {
+    await open(doneProgress([lessons[0]]));
+    const r = row(lessons[1]);
+    expect(r.classList.contains('lecon-en-cours')).toBe(true);
+    expect(badge(lessons[1]).textContent).toBe('2');
+    expect(badge(lessons[1]).querySelector('svg')).toBeNull();
+    expect(r.querySelector('.lecon-etat')!.textContent).toBe(T.more.stateCurrent);
+    expect(r.querySelector('button')!.classList.contains('bouton-principal')).toBe(true);
+  });
+
+  it('à venir : pastille douce, mot « Bientôt », aucun bouton ; chaque état se lit sans la couleur', async () => {
+    await open(doneProgress([lessons[0]]));
+    const r = row(lessons[5]);
+    expect(r.classList.contains('lecon-a-venir')).toBe(true);
+    expect(r.querySelector('.lecon-etat')!.textContent).toBe(T.more.soon);
+    expect(r.querySelector('button')).toBeNull();
+    const states = [lessons[0], lessons[1], lessons[5]].map((l) => row(l).querySelector('.lecon-etat')!.textContent);
+    expect(new Set(states).size).toBe(3);
+  });
+
+  it('la pastille est décorative pour le lecteur d’écran', async () => {
+    await open();
+    expect(badge(lessons[0]).getAttribute('aria-hidden')).toBe('true');
+  });
+});
+
 describe('aller plus loin', () => {
   it('montre tous les thèmes et toutes leurs leçons, titres compris', async () => {
     await open();
@@ -89,7 +148,9 @@ describe('aller plus loin', () => {
       expect(row(l).dataset.etat).toBe('a-venir');
       expect(row(l).textContent).toContain(T.more.soon);
     }
-    expect(root.querySelectorAll('button').length).toBe(2); // Retour + la leçon en cours
+    // Les 4 onglets + la leçon en cours, rien d'autre.
+    expect(root.querySelectorAll('button').length).toBe(5);
+    expect(root.querySelectorAll('main button').length).toBe(1);
   });
 
   it('après la première leçon : elle a « Refaire » et la deuxième est en cours', async () => {
@@ -163,7 +224,7 @@ describe('aller plus loin', () => {
     expect(app.progress.lessonsDone.length).toBe(3);
     // Rien ne freine : l'écran de fin propose toujours de continuer.
     expect(findButton(T.done.continue)).toBeTruthy();
-    // Et l'écran « Aller plus loin » montre maintenant trois leçons à refaire.
+    // Et l'écran « Parcours » montre maintenant trois leçons à refaire.
     app.go({ name: 'more' });
     expect(lessons.slice(0, 3).every((l) => rowButtons(l)[0] === T.more.redo)).toBe(true);
     expect(rowButtons(lessons[3])).toEqual([T.more.doIt]);
@@ -205,11 +266,9 @@ describe('aller plus loin', () => {
     expect(root.querySelector('[data-lecon]')).not.toBeNull();
   });
 
-  it('« Retour » et le retour du téléphone ramènent à l’accueil', async () => {
+  it('le retour du téléphone ramène à l’accueil, et il n’y a plus de bouton « Retour »', async () => {
     const app = await open();
-    findButton(T.common.back).click();
-    expect(root.querySelector('.ecran.accueil')).not.toBeNull();
-    app.go({ name: 'more' });
+    expect([...root.querySelectorAll('button')].some((b) => b.textContent === T.common.back)).toBe(false);
     app.back();
     expect(root.querySelector('.ecran.accueil')).not.toBeNull();
   });

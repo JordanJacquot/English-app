@@ -235,11 +235,12 @@ describe('annonce de la séance du jour', () => {
 });
 
 describe('navigation', () => {
-  it("un écran secondaire propose de revenir à l'accueil", async () => {
+  it("un écran secondaire propose de revenir à l'accueil par la barre d'onglets, sans bouton « Retour »", async () => {
     const app = await start();
     app.go({ name: 'words' });
     expect(root.querySelector('h1')?.textContent).toBe(T.words.title);
-    button('Retour').click();
+    expect(buttons().some((b) => b.textContent === 'Retour')).toBe(false);
+    button('Accueil').click();
     expect(mainButton().textContent).toContain('Commencer');
   });
 
@@ -322,9 +323,10 @@ describe('réglages', () => {
     expect(voice.calls.some((c) => c.method === 'openVoiceSetup')).toBe(true);
   });
 
-  it("« Retour » ramène à l'accueil", async () => {
+  it("l'onglet « Accueil » ramène à l'accueil, sans bouton « Retour »", async () => {
     await openSettings();
-    button('Retour').click();
+    expect(buttons().some((b) => b.textContent === 'Retour')).toBe(false);
+    button('Accueil').click();
     expect(mainButton()).toBeTruthy();
   });
 });
@@ -400,7 +402,7 @@ describe('son anglais absent', () => {
     button('Installer la voix anglaise').click();
     await flush();
     expect(app.hasVoice).toBe(true);
-    button('Retour').click();
+    button('Accueil').click();
     expect(root.textContent).not.toContain(T.home.noVoice);
   });
 });

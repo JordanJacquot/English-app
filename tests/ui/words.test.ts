@@ -96,17 +96,39 @@ describe('Mes mots', () => {
     ]);
   });
 
-  it('« Retour » et le retour du téléphone arrêtent la voix et ramènent à l\'accueil', async () => {
+  it('le retour du téléphone arrête la voix et ramène à l\'accueil ; plus de bouton « Retour »', async () => {
     const { p } = fiveSeen();
     const app = await open(p);
-    [...root.querySelectorAll('button')].find((b) => b.textContent === T.common.back)!.click();
-    expect(voice.calls.some((c) => c.method === 'stop')).toBe(true);
-    expect(root.textContent).toContain(T.home.hello);
-
-    app.go({ name: 'words' });
+    expect([...root.querySelectorAll('button')].some((b) => b.textContent === T.common.back)).toBe(false);
     voice.calls.length = 0;
     app.back();
     expect(voice.calls.some((c) => c.method === 'stop')).toBe(true);
     expect(root.textContent).toContain(T.home.hello);
+  });
+
+  it('un appui sur un onglet arrête la voix et change d\'écran', async () => {
+    const { p } = fiveSeen();
+    await open(p);
+    voice.calls.length = 0;
+    [...root.querySelectorAll<HTMLButtonElement>('nav.onglets button')].find((b) => b.textContent === T.tabs.home)!.click();
+    expect(voice.calls.some((c) => c.method === 'stop')).toBe(true);
+    expect(root.textContent).toContain(T.home.hello);
+  });
+
+  it('barre d\'onglets avec Mes mots marqué, place réservée, titres de thème et de leçon', async () => {
+    const { p, a } = fiveSeen();
+    await open(p);
+    const nav = root.querySelector('nav.onglets')!;
+    expect(nav.querySelector('[aria-current="page"]')!.textContent).toBe(T.tabs.words);
+    expect(root.querySelector('main')!.classList.contains('avec-onglets')).toBe(true);
+    expect(root.querySelector('main > .aide')!.textContent).toBe(T.home.learned(5));
+    expect(root.querySelector('section h2.sous-titre')).not.toBeNull();
+    expect(root.querySelector('section h3')!.textContent).toBe(fr(a.title));
+  });
+
+  it('liste vide : barre d\'onglets aussi, et pas de bouton « Retour »', async () => {
+    await open();
+    expect(root.querySelector('nav.onglets [aria-current="page"]')!.textContent).toBe(T.tabs.words);
+    expect([...root.querySelectorAll('button')].some((b) => b.textContent === T.common.back)).toBe(false);
   });
 });

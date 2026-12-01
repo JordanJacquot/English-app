@@ -1,18 +1,20 @@
 import type { Settings } from '../../core/progress';
 import type { App, ScreenOf } from '../app';
 import { button, el } from '../dom';
+import { icon, type IconName } from '../icons';
+import { tabBar } from '../tabs';
 import { T } from '../texts';
 
 /** Un groupe de choix : un bouton par valeur, celui qui est choisi a aria-pressed="true". */
 function choiceGroup<V>(
   label: string,
-  options: { value: V; text: string }[],
+  options: { value: V; text: string; icon?: IconName }[],
   current: () => V,
   choose: (v: V) => Promise<void>,
 ): HTMLElement {
   const group = el('div', { class: 'groupe-choix', attrs: { role: 'group', 'aria-label': label } });
   const buttons = options.map((o) =>
-    button({ class: 'bouton choix', text: o.text }, async () => {
+    button({ class: 'bouton choix', ...(o.icon ? {} : { text: o.text }) }, async () => {
       try {
         await choose(o.value);
       } catch (e) {
@@ -21,7 +23,7 @@ function choiceGroup<V>(
       } finally {
         refresh();
       }
-    }),
+    }, o.icon ? [icon(o.icon), el('span', { text: o.text })] : []),
   );
   function refresh(): void {
     buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(options[i].value === current())));
@@ -40,6 +42,20 @@ export function render(app: App, root: HTMLElement, _screen: ScreenOf<'settings'
     { value: true, text: T.common.yes },
     { value: false, text: T.common.no },
   ];
+
+  // Même effet que le bouton jour / nuit de l'accueil : `app.save` applique le thème tout de suite.
+  const appearance = el('section', { class: 'carte', attrs: { 'data-reglage': 'theme' } }, [
+    el('h2', { class: 'sous-titre', text: T.settings.appearance }),
+    choiceGroup(
+      T.settings.appearance,
+      [
+        { value: 'jour' as const, text: T.settings.themes.jour, icon: 'sun' as const },
+        { value: 'nuit' as const, text: T.settings.themes.nuit, icon: 'moon' as const },
+      ],
+      () => s().theme,
+      (v) => set('theme', v),
+    ),
+  ]);
 
   const sizes = el('section', { class: 'carte', attrs: { 'data-reglage': 'textSize' } }, [
     el('h2', { class: 'sous-titre', text: T.settings.textSize }),
@@ -88,13 +104,14 @@ export function render(app: App, root: HTMLElement, _screen: ScreenOf<'settings'
   ]);
 
   root.append(
-    el('main', { class: 'ecran reglages' }, [
+    el('main', { class: 'ecran reglages avec-onglets' }, [
       el('h1', { class: 'titre', text: T.settings.title }),
+      appearance,
       sizes,
       slow,
       speak,
       sound,
-      button({ class: 'bouton bouton-secondaire', text: T.common.back }, () => app.go({ name: 'home' })),
     ]),
+    tabBar(app, 'settings'),
   );
 }

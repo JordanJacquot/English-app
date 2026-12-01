@@ -23,14 +23,17 @@ gros texte, gros boutons, tout est expliqué en français avec des mots simples,
 
 ## Les écrans
 
-- **Accueil** : un gros bouton « Commencer » pour la séance du jour, un bouton « Aller plus loin », et deux liens
-  discrets, « Mes mots » et « Réglages ». Les compteurs (mots appris, jours de présence) ne baissent jamais.
+- **Accueil** : un gros bouton « Commencer » pour la séance du jour, et un bouton rond pour passer du mode jour au
+  mode nuit. Les compteurs (mots appris, jours de présence) ne baissent jamais.
+- **La barre d'onglets**, en bas : Accueil, Parcours, Mes mots et Réglages. L'appli existe en mode jour et en mode nuit,
+  au choix, à l'accueil ou dans les Réglages.
 - **La séance** : des cartes, une par écran, avec une barre de progression et une croix pour arrêter (ce qui est fait
   reste acquis). On découvre des mots, on choisit la bonne traduction, on remet une phrase dans l'ordre, on la dit.
-- **Aller plus loin** : le chemin des leçons. Pour qui veut avancer plus vite, on peut enchaîner autant de leçons qu'on
+- **Parcours** : le chemin des leçons. Pour qui veut avancer plus vite, on peut enchaîner autant de leçons qu'on
   veut, ou refaire une leçon déjà faite.
 - **Mes mots** : tout ce qu'on a déjà vu, rangé par thème, avec un bouton pour écouter.
-- **Réglages** : la taille du texte, la vitesse de la voix, les cartes où l'on parle, et un bouton « Tester le son ».
+- **Réglages** : l'apparence (jour ou nuit), la taille du texte, la vitesse de la voix, les cartes où l'on parle, et un
+  bouton « Tester le son ».
 
 ## Installer l'appli sur un téléphone Android
 

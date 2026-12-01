@@ -96,9 +96,14 @@
     .tuiles / .tuile    le nombre de mots découverts (absente s'il n'y en a aucun)
     .fin-boutons        « Continuer » et « C'est bon pour aujourd'hui », en bas de l'écran
 
-  Aller plus loin (écran .plus) :
+  Parcours (écran .plus, avec .avec-onglets) :
     .theme, .lecons, .lecon   un thème (avec .carte), sa liste de leçons, une leçon ; .lecon-faite,
-                        .lecon-en-cours, .lecon-a-venir selon l'état ; .lecon-titre, .lecon-etat, .coche
+                        .lecon-en-cours, .lecon-a-venir selon l'état ; .lecon-haut (pastille + textes),
+                        .lecon-pastille (rond numéroté, coche si faite), .lecon-titre, .lecon-etat (le mot
+                        « Faite », « En cours » ou « Bientôt » : l'état ne dépend jamais de la couleur seule)
+
+  Mes mots (écran .mots) et Réglages (écran .reglages) : aussi avec .avec-onglets ; les réglages sont des .carte,
+    l'apparence est un .groupe-choix de .choix avec une icône au-dessus du texte.
 
   Listes de mots (fin de séance, et « Mes mots ») :
     .nouveautes, .nouveaute, .nouveaute-textes, .nouveaute-en   la liste de ce qu'elle a découvert
@@ -1195,7 +1200,7 @@ button {
   font-weight: 800;
 }
 
-/* Aller plus loin (écran .plus) */
+/* Parcours (écran .plus) */
 
 .lecons {
   display: flex;
@@ -1209,7 +1214,7 @@ button {
 .lecon {
   display: flex;
   flex-direction: column;
-  gap: var(--espace-2);
+  gap: var(--espace-3);
   padding: var(--espace-3);
   border: 2px solid var(--bordure);
   border-radius: var(--rayon-bouton);
@@ -1217,29 +1222,71 @@ button {
   scroll-margin: var(--espace-4);
 }
 
+.lecon-haut {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.lecon-textes {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* La pastille ronde : le rang de la leçon, ou une coche quand elle est faite. */
+.lecon-pastille {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: var(--bordure);
+  color: var(--texte-doux);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.lecon-pastille .icone {
+  width: 1.3rem;
+  height: 1.3rem;
+}
+
 .lecon-titre {
   font-weight: 700;
 }
 
 .lecon-etat {
-  display: flex;
-  align-items: center;
   font-size: 1rem;
   color: var(--texte-doux);
 }
 
-.coche {
-  display: inline-flex;
-  margin-right: var(--espace-2);
-  color: var(--juste-trait);
+.lecon-faite .lecon-pastille {
+  border-color: var(--juste-trait);
+  background: var(--juste-fond);
+  color: var(--juste-texte);
 }
 
 .lecon-faite .lecon-etat {
   color: var(--juste-texte);
 }
 
+/* La leçon en cours : contour d'accent doublé, pastille pleine d'accent, mot « En cours » en gras. */
 .lecon-en-cours {
   border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.lecon-en-cours .lecon-pastille {
+  background: var(--accent);
+  color: var(--sur-accent);
+}
+
+.lecon-en-cours .lecon-etat {
+  color: var(--accent-fonce);
+  font-weight: 800;
 }
 
 .lecon-a-venir {

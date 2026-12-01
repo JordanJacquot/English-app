@@ -49,6 +49,8 @@ export const T = {
 
   settings: {
     title: 'Réglages',
+    appearance: 'Apparence',
+    themes: { jour: 'Jour', nuit: 'Nuit' },
     textSize: 'Taille du texte',
     sizes: {
       normal: 'Normal',
@@ -66,7 +68,7 @@ export const T = {
   },
 
   more: {
-    title: 'Aller plus loin',
+    title: 'Parcours',
     /** « 1 leçon sur 5 » : combien de leçons du thème sont faites. */
     count: (done: number, total: number): string => `${done} ${done <= 1 ? 'leçon' : 'leçons'} sur ${total}`,
     doIt: 'Faire cette leçon',
