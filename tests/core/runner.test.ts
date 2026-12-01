@@ -138,7 +138,7 @@ describe('déroulé', () => {
     }
   });
 
-  it('les nouvelles cartes notées respectent aussi le plafond de 26', () => {
+  it('les nouvelles cartes notées respectent aussi le plafond de 23', () => {
     const types = ['truefalse', 'spell', 'gap', 'order', 'speak'] as const;
     const cards = Array.from({ length: 20 }, (_, n) => card(n, types[n % 5]));
     expect(play(startRunner(plan(cards, 'daily')), () => false).shown).toBe(HARD_CAP);
@@ -153,14 +153,26 @@ describe('déroulé', () => {
     }
   });
 
-  it('plafonne à 26 cartes en séance du jour avec 20 cartes toutes ratées', () => {
+  it('plafonne à 23 cartes (20 prévues, 3 remises) en séance du jour avec 20 cartes toutes ratées', () => {
     const cards = Array.from({ length: 20 }, (_, n) => card(n, MIXED[n % MIXED.length]));
     const s = play(startRunner(plan(cards, 'daily')), () => false);
-    expect(HARD_CAP).toBe(26);
-    expect(s.shown).toBe(26);
-    expect(s.queue).toHaveLength(26);
+    expect(HARD_CAP).toBe(23);
+    expect(s.shown).toBe(23);
+    expect(s.queue).toHaveLength(23);
     expect(s.results).toHaveLength(20);
     checkPlayed(s.queue);
+  });
+
+  it('une élève qui rate tout : la séance finit proprement, les cartes non remises restent comptées fausses', () => {
+    const cards = [...Array.from({ length: 20 }, (_, n) => card(n, MIXED[n % MIXED.length])), card(99, 'memory')];
+    const s = play(startRunner(plan(cards, 'daily')), () => false);
+    expect(s.done).toBe(true);
+    expect(s.queue.filter((c) => c.type !== 'memory')).toHaveLength(HARD_CAP);
+    expect(s.queue.at(-1)!.type).toBe('memory');
+    // Un résultat par carte prévue, au premier essai : faux pour toutes les cartes notées, remises ou non.
+    expect(s.results).toHaveLength(21);
+    for (const r of s.results.filter((x) => x.type !== 'memory' && x.type !== 'speak')) expect(r.correct).toBe(false);
+    expect(new Set(s.results.map((r) => `${r.type}:${r.itemId}`)).size).toBe(21);
   });
 
   it('une carte ratée revient avant le jeu final : le jeu reste la dernière carte jouée', () => {
@@ -182,7 +194,7 @@ describe('déroulé', () => {
       const s = play(startRunner(plan(cards, 'daily')), () => false);
       return s.shown - cards.length;
     };
-    for (const n of [20, 21, 22, 23, 24, 25, 26]) {
+    for (const n of [18, 19, 20, 21, 22, 23, 24]) {
       const scored = Array.from({ length: n }, (_, k) => card(k, MIXED[k % MIXED.length]));
       const withGame = [...scored, card(99, 'match')];
       expect(requeued(withGame), `${n} cartes`).toBe(requeued(scored));
@@ -197,7 +209,7 @@ describe('déroulé', () => {
   it('plafonne aussi en révision, mais pas en leçon', () => {
     const types = ['order', 'spell', 'build'] as const;
     const cards = Array.from({ length: 20 }, (_, n) => card(n, types[n % 3]));
-    expect(play(startRunner(plan(cards, 'review')), () => false).shown).toBe(26);
+    expect(play(startRunner(plan(cards, 'review')), () => false).shown).toBe(23);
     expect(play(startRunner(plan(cards, 'lesson')), () => false).shown).toBe(40);
   });
 
@@ -299,7 +311,7 @@ describe('écouter la scène, comprendre, fabriquer, répondre', () => {
     }
   });
 
-  it('elles respectent le plafond de 26', () => {
+  it('elles respectent le plafond de 23', () => {
     const types = ['hear', 'build', 'speak', 'reply', 'order'] as const;
     const cards = Array.from({ length: 20 }, (_, n) => card(n, types[n % 5]));
     expect(play(startRunner(plan(cards, 'daily')), () => false).shown).toBe(HARD_CAP);

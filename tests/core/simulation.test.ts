@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { writeFileSync } from 'node:fs';
 import { allLessons } from '../../src/content';
 import { PATTERNS } from '../../src/content/patterns';
 import { applySession } from '../../src/core/apply';
 import { addDays, type Day } from '../../src/core/dates';
-import { canSpell, spellTarget } from '../../src/core/exercises';
+import { INTRO_TYPES, canSpell, gameGroup, spellTarget } from '../../src/core/exercises';
 import { emptyProgress, type Progress } from '../../src/core/progress';
 import { HARD_CAP, answer, currentCard, next, startRunner, type RunnerState } from '../../src/core/runner';
 import {
@@ -14,13 +13,15 @@ import {
   CHOICE_SHARE_HARD,
   CHOICE_SHARE_MAX,
   DAILY_CAP,
+  DISCOVER_RUN,
   GESTURE_OF,
-  NEW_MAX,
+  INTRO_MAX,
   PRACTICE_MAX,
   SHORT_SPELL,
   currentLesson,
   dueItems,
   planDaily,
+  planDifficult,
   planLesson,
   previewDaily,
   withoutListen,
@@ -80,6 +81,8 @@ interface Profile {
   lessons?: boolean;
   /** Une absence : après le jour `at`, `gap` jours sans venir. */
   absence?: { at: number; gap: number };
+  /** Tous les `difficultEvery` jours, après la séance du jour, elle appuie sur « Les revoir maintenant ». */
+  difficultEvery?: number;
 }
 
 /** Une séance : la progression d'avant, le plan, les cartes jouées dans l'ordre, les mots dus avant. */
@@ -112,6 +115,37 @@ function simulate(profile: Profile): { sessions: Played[]; progress: Progress } 
   const voice = profile.voice ?? true;
   const sessions: Played[] = [];
   const found = new Map<string, Day>();
+  /** Joue une séance avec le vrai déroulé, la note et retient ce que la séance a montré. */
+  const play = (plan: SessionPlan, day: Day): void => {
+    const played = voice ? plan : withoutListen(plan, planRng);
+    let s: RunnerState = startRunner(played);
+    const seq: Card[] = [];
+    for (let n = 0; n < 200 && !s.done; n++) {
+      if (profile.quitAfter !== undefined && seq.length >= profile.quitAfter) break;
+      const c = currentCard(s);
+      expect(c).not.toBeNull();
+      seq.push(c!);
+      s = next(answer(s, learner() < profile.right));
+    }
+    const missed = s.results.filter((r) => !r.correct && !['speak', 'discover', 'scene', 'match', 'memory'].includes(r.type));
+    sessions.push({
+      day,
+      before: p,
+      plan: played,
+      seq,
+      finished: s.done,
+      due: dueItems(p, day).length,
+      voice,
+      found: new Map(found),
+      failed: missed.length,
+      failedChoice: missed.filter((r) => GESTURE_OF[r.type] === 'choisir').length,
+    });
+    p = applySession(p, played, s.results, day, s.done);
+    // Comme l'écran de séance : un « Nouveau jeu » montré ne revient plus.
+    const shown = seq.map((c) => c.type as string).filter((t) => INTRO_TYPES.includes(t) && !p.seenIntros.includes(t));
+    p = { ...p, seenIntros: [...p.seenIntros, ...new Set(shown)] };
+    for (const id of Object.keys(p.items)) if (!found.has(id)) found.set(id, day);
+  };
   let offset = 0;
   for (let d = 0; d < profile.days; d++) {
     if (profile.absence && d === profile.absence.at) offset += profile.absence.gap;
@@ -125,31 +159,11 @@ function simulate(profile: Profile): { sessions: Played[]; progress: Progress } 
         checkPreview(p, day, plan, true, `séance ${sessions.length + 1}`);
         checkPreview(p, day, withoutListen(plan, planRng), false, `séance ${sessions.length + 1} sans voix`);
       }
-      const played = voice ? plan : withoutListen(plan, planRng);
-      let s: RunnerState = startRunner(played);
-      const seq: Card[] = [];
-      for (let n = 0; n < 200 && !s.done; n++) {
-        if (profile.quitAfter !== undefined && seq.length >= profile.quitAfter) break;
-        const c = currentCard(s);
-        expect(c).not.toBeNull();
-        seq.push(c!);
-        s = next(answer(s, learner() < profile.right));
-      }
-      const missed = s.results.filter((r) => !r.correct && !['speak', 'discover', 'scene', 'match', 'memory'].includes(r.type));
-      sessions.push({
-        day,
-        before: p,
-        plan: played,
-        seq,
-        finished: s.done,
-        due: dueItems(p, day).length,
-        voice,
-        found: new Map(found),
-        failed: missed.length,
-        failedChoice: missed.filter((r) => GESTURE_OF[r.type] === 'choisir').length,
-      });
-      p = applySession(p, played, s.results, day, s.done);
-      for (const id of Object.keys(p.items)) if (!found.has(id)) found.set(id, day);
+      play(plan, day);
+    }
+    if (profile.difficultEvery !== undefined && (d + 1) % profile.difficultEvery === 0) {
+      const plan = planDifficult(p, planRng);
+      if (plan.cards.length > 0) play(plan, day);
     }
   }
   return { sessions, progress: p };
@@ -182,7 +196,7 @@ function checkSequence(cards: Card[], limit: number, shareAlways: boolean, label
   let discoverRun = 0;
   cards.forEach((c, i) => {
     discoverRun = c.type === 'discover' ? discoverRun + 1 : 0;
-    expect(discoverRun, seq).toBeLessThanOrEqual(NEW_MAX);
+    expect(discoverRun, seq).toBeLessThanOrEqual(DISCOVER_RUN);
     if (i > 0 && c.type !== 'discover') expect(c.type, seq).not.toBe(cards[i - 1].type);
   });
   expect(longestChoiceRun(cards), seq).toBeLessThanOrEqual(CHOICE_RUN_MAX);
@@ -204,7 +218,8 @@ function checkSession(played: Played, index: number, label: string): void {
   const { plan, before, seq, day } = played;
   const cards = plan.cards;
   const text = `${label} : ${cards.map((c) => c.type).join(' ')}`;
-  const limit = choiceLimit(played);
+  // « Les revoir maintenant » est exemptée de la part de « choisir » (pas des suites).
+  const limit = plan.kind === 'extra' ? 1 : choiceLimit(played);
   // Décisions 2 et 4 : sur la séance prévue et sur la séance jouée. La première séance d'une élève toute neuve suit
   // la part maximale quelle que soit sa taille.
   checkSequence(cards, limit, index === 0, `${label} prévue`);
@@ -216,21 +231,49 @@ function checkSession(played: Played, index: number, label: string): void {
   }
   // Une paire (élément, sorte) au plus une fois.
   expect(new Set(cards.map((c) => `${c.type}:${c.item.id}`)).size, text).toBe(cards.length);
-  // Les jeux : au plus deux ; le jeu du milieu (paires) jamais en dernier ni remis ; le jeu final en dernier.
+  // Chaque nouveauté du jour est découverte avant tout exercice sur elle (jeux compris), prévue comme jouée.
+  for (const list of [cards, seq]) {
+    for (const d of list.filter((c) => c.type === 'discover')) {
+      const at = list.indexOf(d);
+      list.forEach((c, i) => {
+        if (c !== d && (c.item.id === d.item.id || (c.group ?? []).some((w) => w.id === d.item.id))) expect(i, `${text} ${d.item.id}`).toBeGreaterThan(at);
+      });
+    }
+  }
+  // Au plus INTRO_MAX « Nouveau jeu » (sortes pas encore présentées) par séance prévue.
+  const intros = new Set(cards.map((c) => c.type as string).filter((t) => INTRO_TYPES.includes(t) && !before.seenIntros.includes(t)));
+  expect(intros.size, `${text} | ${[...intros].join(' ')}`).toBeLessThanOrEqual(INTRO_MAX);
+  // Les jeux : au plus deux, jamais sur les mêmes mots ; un jeu qui n'est pas en dernier est des paires cachées, jamais
+  // remis ; relier toujours en dernier.
   const games = cards.filter(isGame);
   expect(games.length, text).toBeLessThanOrEqual(2);
-  if (games.length > 0) expect(isGame(cards.at(-1)!), text).toBe(true);
-  if (games.length === 2) {
-    expect(games[0].type, text).toBe('memory');
-    expect(cards.indexOf(games[0]), text).toBeLessThan(cards.length - 2);
+  for (const g of games) {
+    expect(seq.filter((c) => c === g).length, text).toBeLessThanOrEqual(1);
+    if (g !== cards.at(-1)) expect(g.type, text).toBe('memory');
   }
-  for (const g of games) expect(seq.filter((c) => c === g).length, text).toBeLessThanOrEqual(1);
-  // Un jeu final dès que 4 mots (courts) sont vus, ceux découverts dans la séance compris.
-  const words = new Set([
-    ...program.filter((i) => i.kind === 'word' && fits(i.en, i.fr) && before.items[i.id]).map((i) => i.id),
-    ...cards.filter((c) => c.type === 'discover' && c.item.kind === 'word' && fits(c.item.en, c.item.fr)).map((c) => c.item.id),
-  ]);
-  if (words.size >= 4 && cards.length > 0) expect(finalGame(cards), text).not.toBeNull();
+  if (games.length === 2) {
+    const sets = games.map((g) => g.group!.map((i) => i.id).sort().join(','));
+    expect(sets[0], text).not.toBe(sets[1]);
+  }
+  // Un jeu au moins dès que 4 mots (courts) sont vus, ceux découverts dans la séance compris ; un jeu final quand
+  // 4 autres mots que ceux du jeu du milieu existent, et jamais sinon (jamais deux fois les mêmes mots).
+  const known = program.filter(
+    (i) => before.items[i.id] !== undefined || cards.some((c) => c.type === 'discover' && c.item.id === i.id),
+  );
+  const words = gameGroup([known], seeded(1));
+  if (plan.kind !== 'extra') {
+    if (words.length >= 4 && cards.length > 0) expect(games.length, text).toBeGreaterThanOrEqual(1);
+    const mid = games.find((g) => g !== cards.at(-1));
+    if (mid) {
+      const used = new Set(mid.group!.map((i) => i.id));
+      const others = gameGroup([known.filter((i) => !used.has(i.id))], seeded(1)).length;
+      const end = finalGame(cards);
+      expect(end !== null, `${text} | ${others} autres mots`).toBe(others >= 4);
+      for (const w of end?.group ?? []) expect(used.has(w.id), text).toBe(false);
+    }
+  } else {
+    for (const g of games) expect(g, text).not.toBe(cards.at(-1));
+  }
   // Plafonds.
   if (plan.kind !== 'lesson') {
     expect(cards.filter((c) => !isGame(c)).length, text).toBeLessThanOrEqual(DAILY_CAP);
@@ -280,6 +323,7 @@ function practiceShare(sessions: Played[]): number {
 const lessonsAt = (sessions: Played[], d: number): number => sessions[d].before.lessonsDone.length;
 
 const SEEDS = [1, 2, 3];
+
 const LEARNERS = [0.85, 0.5, 0.3, 0];
 
 describe('simulation : élèves de tous niveaux, une séance par jour pendant 75 jours', () => {
@@ -289,8 +333,8 @@ describe('simulation : élèves de tous niveaux, une séance par jour pendant 75
         const { sessions, progress } = simulate({ seed, days: 75, right });
         sessions.forEach((s, i) => checkSession(s, i, `${right} graine ${seed}, séance ${i + 1}`));
         if (right === 0.85) {
-          // Toutes les sortes en 3 séances (épeler en 2), les deux jeux en 6.
-          for (const t of CARD_TYPES.filter((x) => !GAMES.includes(x))) expect(typesIn(sessions, 0, 3), t).toContain(t);
+          // Toutes les sortes en 4 séances (au plus deux « Nouveau jeu » par séance), épeler en 2, les deux jeux en 6.
+          for (const t of CARD_TYPES.filter((x) => !GAMES.includes(x))) expect(typesIn(sessions, 0, 4), t).toContain(t);
           expect(typesIn(sessions, 0, 2)).toContain('spell');
           for (const t of GAMES) expect(typesIn(sessions, 0, 6), t).toContain(t);
           // 4 gestes dès la troisième séance.
@@ -325,6 +369,35 @@ describe('simulation : autres façons de venir', () => {
       const { sessions } = simulate({ seed, days: 30, right: 0.85, speak: false });
       sessions.forEach((s, i) => checkSession(s, i, `séance ${i + 1}`));
       expect(sessions.some((s) => s.plan.cards.some((c) => c.type === 'speak'))).toBe(false);
+      // La première séance sans micro : au plus 55 % de « choisir » parmi ses exercices, prévue et jouée, et une
+      // carte « assembler ».
+      for (const list of [sessions[0].plan.cards, sessions[0].seq]) {
+        const ex = exercises(list);
+        expect(ex.filter(isChoice).length, ex.map((c) => c.type).join(' ')).toBeLessThanOrEqual(CHOICE_SHARE_MAX * ex.length);
+        expect(ex.some((c) => gesture(c) === 'assembler')).toBe(true);
+      }
+    });
+
+    it(`élève en difficulté qui appuie sur « Les revoir maintenant » tous les 5 jours, graine ${seed}`, () => {
+      const { sessions } = simulate({ seed, days: 60, right: 0.3, difficultEvery: 5 });
+      sessions.forEach((s, i) => checkSession(s, i, `séance ${i + 1}`));
+      const extra = sessions.filter((s) => s.plan.kind === 'extra');
+      expect(extra.length).toBeGreaterThanOrEqual(10);
+      for (const s of extra) {
+        const text = s.plan.cards.map((c) => c.type).join(' ');
+        // Les 10 mots qui ont le plus résisté (au plus) : chacun a au moins une carte, aucun n'est laissé de côté.
+        const hard = program
+          .filter((i) => s.before.items[i.id] !== undefined && isDifficult(s.before.items[i.id]))
+          .map((item, order) => ({ item, order, misses: s.before.items[item.id].misses }))
+          .sort((a, b) => b.misses - a.misses || a.order - b.order)
+          .map((x) => x.item.id)
+          .slice(0, 10);
+        const kept = new Set(s.plan.cards.filter((c) => !isGame(c)).map((c) => c.item.id));
+        expect([...kept].sort(), text).toEqual([...hard].sort());
+        // Jouée : au plus HARD_CAP cartes plus les jeux.
+        expect(s.seq.filter((c) => !isGame(c)).length, text).toBeLessThanOrEqual(HARD_CAP);
+        expect(longestChoiceRun(s.seq), text).toBeLessThanOrEqual(CHOICE_RUN_MAX);
+      }
     });
 
     it(`sans voix anglaise, graine ${seed}`, () => {
@@ -361,9 +434,12 @@ describe('simulation : autres façons de venir', () => {
   }
 });
 
-/** Le tableau des premières séances et les chiffres : `SIMULATION=chemin npx vitest run simulation` l'écrit dans ce fichier. */
+/**
+ * Le tableau des premières séances et les chiffres, écrits dans la console seulement (rien sur le disque). Commande
+ * exacte, depuis le dossier du projet : `SIMULATION=1 npx vitest run tests/core/simulation.test.ts`.
+ */
 describe.runIf(process.env.SIMULATION)('simulation : tableau pour relire', () => {
-  it('les six premières séances jouées et les chiffres', () => {
+  it('les premières séances jouées et les chiffres', () => {
     const lines: string[] = [];
     const median = (list: number[]): number => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
     const range = (list: number[]): string => `${Math.min(...list)} / ${median(list)} / ${Math.max(...list)}`;
@@ -376,6 +452,7 @@ describe.runIf(process.env.SIMULATION)('simulation : tableau pour relire', () =>
       ['absence de 60 jours', { seed: 1, days: 50, right: 0.85, absence: { at: 30, gap: 60 } }],
       ['quitte après 5 cartes, 20 jours', { seed: 1, days: 20, right: 0.85, quitAfter: 5 }],
       ['leçons 3 par jour, 7 jours', { seed: 1, days: 7, perDay: 3, right: 0.85, lessons: true }],
+      ['30 %, revoir tous les 5 jours, 60 jours', { seed: 1, days: 60, right: 0.3, difficultEvery: 5 }],
     ];
     lines.push(
       '| Profil | Choisir prévu / joué | Plus longue suite prévue / jouée | Gestes par séance (min / médiane) | Cartes prévues (min / méd / max) | Cartes jouées (min / méd / max) | Leçons j30 / j75 | Nouveautés par 10 séances | Pile de mots dus |',
@@ -383,41 +460,52 @@ describe.runIf(process.env.SIMULATION)('simulation : tableau pour relire', () =>
     );
     for (const [name, profile] of profiles) {
       const { sessions, progress } = simulate(profile);
-      if (name.startsWith('85') || name.startsWith('30')) {
-        lines.push('', `${name} : six premières séances jouées`);
-        sessions.slice(0, 6).forEach((s, i) => lines.push(`  ${i + 1} (${s.seq.length}) : ${s.seq.map((c) => c.type).join(' ')}`));
-        sessions.slice(0, 6).forEach((s, i) => lines.push(`  ${i + 1} gestes : ${s.seq.map(gesture).join(' ')}`));
+      if (name.startsWith('85') || name.startsWith('30 %, 75') || name.startsWith('micro')) {
+        lines.push('', `${name} : premières séances jouées`);
+        sessions.slice(0, 4).forEach((s, i) => lines.push(`  ${i + 1} (${s.seq.length}) : ${s.seq.map((c) => c.type).join(' ')}`));
+        sessions.slice(0, 4).forEach((s, i) => lines.push(`  ${i + 1} gestes : ${s.seq.map(gesture).join(' ')}`));
         lines.push('');
       }
-      const planned = sessions.flatMap((s) => exercises(s.plan.cards));
-      const played = sessions.flatMap((s) => exercises(s.seq));
-      const gestures = sessions.map((s) => new Set(exercises(s.plan.cards).map(gesture)).size);
+      const daily = sessions.filter((s) => s.plan.kind !== 'extra');
+      const planned = daily.flatMap((s) => exercises(s.plan.cards));
+      const played = daily.flatMap((s) => exercises(s.seq));
+      const gestures = daily.map((s) => new Set(exercises(s.plan.cards).map(gesture)).size);
       const fresh: number[] = [];
-      for (let i = 0; i < sessions.length; i += 10) {
-        fresh.push(sessions.slice(i, i + 10).reduce((n, s) => n + s.plan.cards.filter((c) => c.type === 'discover').length, 0));
+      for (let i = 0; i < daily.length; i += 10) {
+        fresh.push(daily.slice(i, i + 10).reduce((n, s) => n + s.plan.cards.filter((c) => c.type === 'discover').length, 0));
       }
       const perDay = profile.perDay ?? 1;
-      const at = (d: number): string => (sessions[d * perDay] ? String(sessions[d * perDay].before.lessonsDone.length) : '-');
-      const dues = [0, 10, 20, 30, 40, 50, 60, 70].filter((d) => sessions[d * perDay]).map((d) => `j${d} ${sessions[d * perDay].due}`);
+      const at = (d: number): string => (daily[d * perDay] ? String(daily[d * perDay].before.lessonsDone.length) : '-');
+      const dues = [0, 10, 20, 30, 40, 50, 60, 70].filter((d) => daily[d * perDay]).map((d) => `j${d} ${daily[d * perDay].due}`);
       lines.push(
         `| ${name} | ${pct(planned.filter(isChoice).length / planned.length)} / ${pct(played.filter(isChoice).length / played.length)} | ` +
           `${Math.max(...sessions.map((s) => longestChoiceRun(s.plan.cards)))} / ${Math.max(...sessions.map((s) => longestChoiceRun(s.seq)))} | ` +
-          `${Math.min(...gestures)} / ${median(gestures)} | ${range(sessions.map((s) => s.plan.cards.length))} | ${range(sessions.map((s) => s.seq.length))} | ` +
+          `${Math.min(...gestures)} / ${median(gestures)} | ${range(daily.map((s) => s.plan.cards.length))} | ${range(daily.map((s) => s.seq.length))} | ` +
           `${at(30)} / ${progress.lessonsDone.length} | ${fresh.join(' ')} | ${dues.join(', ')} |`,
       );
-      if (profile.absence) lines.push(`  absence : ${sessions[30].due} dus au retour, ${sessions[49].due} vingt séances plus tard`);
+      if (profile.absence) lines.push(`  absence : ${daily[30].due} dus au retour, ${daily[49].due} vingt séances plus tard`);
       // Les cartes ratées au premier essai (sortes remises) et celles qui sont revenues.
       const failed = sessions.reduce((n, s) => n + s.failed, 0);
       const back = sessions.reduce((n, s) => n + (s.seq.length - new Set(s.seq).size), 0);
       const failedChoice = sessions.reduce((n, s) => n + s.failedChoice, 0);
       const backChoice = sessions.reduce((n, s) => n + s.seq.filter((c, i) => isChoice(c) && s.seq.indexOf(c) < i).length, 0);
       lines.push(
-        `  comprendre, fabriquer, répondre dès la séance 5 : ${pct(practiceShare(sessions.slice(4)))} ; ` +
+        `  comprendre, fabriquer, répondre dès la séance 5 : ${pct(practiceShare(daily.slice(4)))} ; ` +
           `cartes ratées revenues : ${back} sur ${failed} (« choisir » : ${backChoice} sur ${failedChoice})`,
       );
-      const worst = Math.max(...sessions.map((s) => share(s.plan.cards)));
+      const worst = Math.max(...daily.map((s) => share(s.plan.cards)));
       lines.push(`  part de « choisir » la plus haute dans une séance prévue : ${pct(worst)}`);
+      const intros = sessions.map((s) => new Set(s.plan.cards.map((c) => c.type as string).filter((t) => INTRO_TYPES.includes(t) && !s.before.seenIntros.includes(t))).size);
+      lines.push(`  « Nouveau jeu » par séance (10 premières) : ${intros.slice(0, 10).join(' ')}`);
+      const extra = sessions.filter((s) => s.plan.kind === 'extra');
+      if (extra.length > 0) {
+        lines.push(
+          `  « Les revoir maintenant » (${extra.length}) : choisir prévu ${pct(extra.flatMap((s) => exercises(s.plan.cards)).filter(isChoice).length / extra.flatMap((s) => exercises(s.plan.cards)).length)}, ` +
+            `cartes jouées ${range(extra.map((s) => s.seq.length))}, jeux ${extra.map((s) => s.plan.cards.filter(isGame).length).join(' ')}`,
+        );
+        extra.slice(0, 3).forEach((s) => lines.push(`    ${s.seq.map((c) => c.type).join(' ')}`));
+      }
     }
-    writeFileSync(process.env.SIMULATION!, lines.join('\n'));
+    console.log(lines.join('\n'));
   });
 });

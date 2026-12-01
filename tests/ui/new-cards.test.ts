@@ -623,6 +623,9 @@ describe('séance du jour avec les nouveaux exercices', () => {
     p.items[HOW.id] = { ...dueState(1), last: 'order' };
     p.items[GOOD_NIGHT.id] = dueState(4);
     p.items[item('t1-l1-fine').id] = dueState(5);
+    // Au plus deux « Nouveau jeu » par séance : les jeux et vrai ou faux sont déjà présentés, mot manquant et épeler
+    // le seront dans cette séance.
+    p.seenIntros = ['memory', 'match', 'truefalse'];
     voice.listening = false;
     const app = await start(p);
     let found: CardType[] = [];
@@ -641,13 +644,11 @@ describe('séance du jour avec les nouveaux exercices', () => {
     await playSessionToEnd(root, { seen });
     expect(onDone()).toBe(true);
     const saved = await loadProgress(store);
-    // Le jeu du jour a aussi sa présentation.
-    expect(saved.seenIntros).toEqual(expect.arrayContaining(['gap', 'spell', 'truefalse']));
-    const game = daily.cards.at(-1)!.type;
-    expect(['match', 'memory']).toContain(game);
-    // Le jeu de paires du milieu et le jeu final.
-    const games = [...new Set(daily.cards.filter((c) => c.type === 'match' || c.type === 'memory').map((c) => c.type))];
-    expect([...saved.seenIntros].sort()).toEqual(['gap', ...games, 'spell', 'truefalse'].sort());
+    // Les deux présentations de la séance sont vues et retenues, aucune autre.
+    expect([...saved.seenIntros].sort()).toEqual(['gap', 'match', 'memory', 'spell', 'truefalse']);
+    // Un jeu de paires au milieu, joué.
+    expect(daily.cards.some((c) => c.type === 'memory')).toBe(true);
+    expect(seen).toContain('memory');
     expect(saved.lastDailyDone).toBe(TODAY);
     // La scène de la leçon est vraiment affichée et écoutée jusqu'au bout.
     const scene = daily.cards.find((c) => c.type === 'scene');

@@ -11,10 +11,11 @@ import {
 } from './session';
 
 /**
- * Cartes montrées au plus dans une séance du jour ou de révision, jeu du jour non compris : les cartes prévues
- * (DAILY_CAP au plus) et quelques cartes ratées remises.
+ * Cartes montrées au plus dans une séance du jour, de révision ou en plus, jeux non compris : les cartes prévues
+ * (DAILY_CAP au plus, soit 20) et au plus 3 cartes ratées remises, pour que la séance reste courte même quand
+ * l'élève se trompe souvent. Une carte ratée qui n'est plus remise reste comptée fausse (premier essai).
  */
-export const HARD_CAP = 26;
+export const HARD_CAP = 23;
 
 export interface RunnerState {
   plan: SessionPlan;

@@ -2,6 +2,7 @@ import { allLessons } from '../../src/content';
 import { addDays, type Day } from '../../src/core/dates';
 import { emptyProgress, type Progress } from '../../src/core/progress';
 import type { ItemState } from '../../src/core/srs';
+import { INTRO_TYPES } from '../../src/core/exercises';
 
 export const PLAN_DAY: Day = '2026-12-01';
 
@@ -30,7 +31,10 @@ export function planStates(): Record<string, Progress> {
   const quiet = structuredClone(mixed);
   quiet.settings.speakCards = false;
 
+  // Tout le programme vu : tous les « Nouveau jeu » déjà présentés.
+  absence.seenIntros = [...INTRO_TYPES];
   const finished = emptyProgress();
+  finished.seenIntros = [...INTRO_TYPES];
   finished.lessonsDone = lessons.map((l) => l.id);
   program.forEach((item, i) => {
     finished.items[item.id] = { level: level(i), due: addDays(PLAN_DAY, 1 + (i % 9)), known: false, misses: 0, last: null };

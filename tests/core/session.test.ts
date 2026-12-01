@@ -8,7 +8,9 @@ import {
   CHOICE_SHARE_MAX,
   DAILY_CAP,
   DIFFICULT_SLOWDOWN,
+  DISCOVER_RUN,
   GESTURE_OF,
+  INTRO_MAX,
   MAX_SPEAK,
   NEW_MAX,
   PRACTICE_MAX,
@@ -35,7 +37,7 @@ import type { Item } from '../../src/content/types';
 import { addDays, type Day } from '../../src/core/dates';
 import { emptyProgress, type Progress } from '../../src/core/progress';
 import { isDue, type ItemState } from '../../src/core/srs';
-import { canSpell, spellCard, spellTarget, trueFalseCard } from '../../src/core/exercises';
+import { INTRO_TYPES, canSpell, gameGroup, spellCard, spellTarget, trueFalseCard } from '../../src/core/exercises';
 import { isDifficult } from '../../src/core/skills';
 import { seeded } from '../helpers/rng';
 import { PLAN_DAY, planStates } from '../helpers/plan-states';
@@ -73,12 +75,14 @@ function finishedProgress(): Progress {
   });
   p.lessonsDone = lessons.map((l) => l.id);
   p.scenesHeard = DIALOGUES.map((d) => d.id);
+  p.seenIntros = [...INTRO_TYPES];
   return p;
 }
 
-/** Les `n` premières leçons vues en entier, faites, leurs scènes écoutées, pas encore à revoir. */
+/** Les `n` premières leçons vues en entier, faites, leurs scènes écoutées, pas encore à revoir, tout présenté. */
 function lessonsLearned(n: number): Progress {
   const p = emptyProgress();
+  p.seenIntros = [...INTRO_TYPES];
   for (const l of lessons.slice(0, n)) {
     for (const item of l.items) p.items[item.id] = state(2, addDays(today, 3));
     p.lessonsDone.push(l.id);
@@ -112,6 +116,8 @@ function randomState(seed: number): Progress {
   }
   p.settings.speakCards = rng() < 0.6;
   p.daysVisited = rng() < 0.5 ? [] : [addDays(today, -1)];
+  // Des leçons faites : la plupart des « Nouveau jeu » déjà vus, pas tous.
+  if (done > 0) p.seenIntros = INTRO_TYPES.filter(() => rng() < 0.75);
   return p;
 }
 
@@ -122,9 +128,10 @@ function allStates(): [string, Progress][] {
 }
 
 /**
- * Les règles de forme de tout plan : une paire (élément, sorte) au plus une fois ; au plus deux jeux, un jeu en
- * dernier, le jeu du milieu (paires cachées) loin de la fin ; jamais deux voisines de même sorte (hors découvertes
- * groupées, au plus NEW_MAX) ; jamais plus de 3 cartes « choisir » à la suite.
+ * Les règles de forme de tout plan : une paire (élément, sorte) au plus une fois ; au plus deux jeux, jamais sur les
+ * mêmes mots ; un jeu qui n'est pas en dernier est un jeu de paires du milieu, loin de la fin ; jamais deux voisines de
+ * même sorte (hors découvertes, au plus DISCOVER_RUN à la suite) ; jamais plus de 3 cartes « choisir » à la suite ;
+ * une nouveauté découverte avant tout exercice sur elle.
  */
 function checkShape(plan: SessionPlan, label: string): void {
   const cards = plan.cards;
@@ -132,10 +139,13 @@ function checkShape(plan: SessionPlan, label: string): void {
   expect(new Set(cards.map(key)).size, seq).toBe(cards.length);
   const games = cards.filter(isGame);
   expect(games.length, seq).toBeLessThanOrEqual(2);
-  if (games.length > 0) expect(isGame(cards.at(-1)!), seq).toBe(true);
+  for (const g of games.filter((x) => x !== cards.at(-1))) {
+    expect(g.type, seq).toBe('memory');
+    expect(cards.indexOf(g), seq).toBeLessThan(cards.length - 1);
+  }
   if (games.length === 2) {
-    expect(games[0].type, seq).toBe('memory');
-    expect(cards.indexOf(games[0]), seq).toBeLessThan(cards.length - 2);
+    const words = games.map((g) => g.group!.map((i) => i.id).sort().join(','));
+    expect(words[0], seq).not.toBe(words[1]);
   }
   let choiceRun = 0;
   let discoverRun = 0;
@@ -143,10 +153,21 @@ function checkShape(plan: SessionPlan, label: string): void {
     choiceRun = isChoice(c) ? choiceRun + 1 : 0;
     discoverRun = c.type === 'discover' ? discoverRun + 1 : 0;
     expect(choiceRun, seq).toBeLessThanOrEqual(CHOICE_RUN_MAX);
-    expect(discoverRun, seq).toBeLessThanOrEqual(NEW_MAX);
+    expect(discoverRun, seq).toBeLessThanOrEqual(DISCOVER_RUN);
     if (i > 0 && c.type !== 'discover') expect(c.type, seq).not.toBe(cards[i - 1].type);
   });
+  for (const d of cards.filter((c) => c.type === 'discover')) {
+    const at = cards.indexOf(d);
+    cards.forEach((c, i) => {
+      const on = c.item.id === d.item.id || (c.group ?? []).some((w) => w.id === d.item.id);
+      if (on && c !== d) expect(i, `${seq} ${d.item.id}`).toBeGreaterThan(at);
+    });
+  }
 }
+
+/** Les types « Nouveau jeu » pas encore présentés qu'un plan ferait découvrir. */
+const newIntros = (plan: SessionPlan, p: Progress): Set<CardType> =>
+  new Set(plan.cards.map((c) => c.type).filter((t) => INTRO_TYPES.includes(t) && !p.seenIntros.includes(t)));
 
 /**
  * La part du geste « choisir » : au plus CHOICE_SHARE_MAX des exercices d'une séance d'au moins CHOICE_SHARE_FROM
@@ -294,7 +315,6 @@ describe('séance du jour : première séance', () => {
         }
       }
       checkShape(plan, `graine ${seed}`);
-      expect(isGame(plan.cards.at(-1)!)).toBe(true);
       for (const t of ['hear', 'build', 'reply'] as const) expect(count(plan.cards, t)).toBe(0);
       // Plusieurs gestes : au moins une carte « assembler » (épeler Hello), les deux cartes dire, le jeu de paires au
       // milieu sur les mots du jour, et au plus 55 % de « choisir » même dans cette petite séance.
@@ -306,10 +326,57 @@ describe('séance du jour : première séance', () => {
       expect(new Set(mid.group!.map((i) => i.id))).toEqual(new Set(fresh.map((i) => i.id)));
       expect(plan.cards.indexOf(mid)).toBeGreaterThan(plan.cards.map((c) => c.type).lastIndexOf('discover'));
       expect(ex.filter(isChoice).length).toBeLessThanOrEqual(CHOICE_SHARE_MAX * ex.length);
-      // Le jeu final : des paires cachées aussi (4 mots seulement), qui ne commencent pas par le même mot.
-      const end = plan.cards.at(-1)!;
-      expect(end.type).toBe('memory');
-      expect(end.item.id).not.toBe(mid.item.id);
+      // Seulement 4 mots connus : pas de second jeu sur les mêmes mots. Le jeu du milieu est le jeu du jour, la
+      // séance finit sur un exercice.
+      expect(plan.cards.filter(isGame)).toEqual([mid]);
+      expect(isGame(plan.cards.at(-1)!)).toBe(false);
+      expect(previewDaily(emptyProgress(), today).game).toBe(true);
+    }
+  });
+
+  it('les nouveautés deux par deux : deux découvertes, leurs premiers exercices, puis les deux suivantes', () => {
+    const orders = new Set<string>();
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const plan = planDaily(emptyProgress(), today, seeded(seed));
+      const at = (type: CardType, id: string): number => plan.cards.findIndex((c) => c.type === type && c.item.id === id);
+      const firstOf = (id: string): number => plan.cards.findIndex((c) => c.item.id === id && c.type !== 'discover' && !isGame(c));
+      const [a, b, c, d] = fresh.map((i) => i.id);
+      expect(at('discover', b), `graine ${seed}`).toBe(at('discover', a) + 1);
+      // Les premiers exercices de la première paire avant la découverte de la troisième nouveauté.
+      expect(firstOf(a), `graine ${seed}`).toBeLessThan(at('discover', c));
+      expect(firstOf(b), `graine ${seed}`).toBeLessThan(at('discover', c));
+      expect(at('discover', d), `graine ${seed}`).toBe(at('discover', c) + 1);
+      orders.add(firstOf(a) < firstOf(b) ? 'dans l’ordre' : 'à rebours');
+      checkShape(plan, `graine ${seed}`);
+    }
+    // Pas toujours dans l'ordre des découvertes.
+    expect(orders.size).toBe(2);
+  });
+
+  it('au plus deux « Nouveau jeu » : les paires cachées et épeler (geste d’assembler) passent devant vrai ou faux', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const plan = planDaily(emptyProgress(), today, seeded(seed));
+      expect([...newIntros(plan, emptyProgress())].sort(), `graine ${seed}`).toEqual(['memory', 'spell']);
+    }
+    // Vrai ou faux déjà présenté : il revient, épeler et les paires aussi.
+    const seen = { ...emptyProgress(), seenIntros: ['truefalse'] };
+    const types = new Set<CardType>();
+    for (const seed of [1, 2, 3, 4, 5, 6]) for (const c of planDaily(seen, today, seeded(seed)).cards) types.add(c.type);
+    expect(types).toContain('truefalse');
+  });
+
+  it('sans micro, chaque mot court découvert est épelé : deux cartes « assembler » quand la leçon a deux mots courts', () => {
+    // Leçon 2 : Please et Sorry sont courts.
+    const p = lessonsLearned(1);
+    p.settings.speakCards = false;
+    p.seenIntros = [...INTRO_TYPES];
+    for (const seed of [1, 2, 3]) {
+      const plan = planDaily(p, today, seeded(seed));
+      const fresh = plan.cards.filter((c) => c.type === 'discover').map((c) => c.item);
+      const short = fresh.filter((i) => canSpell(i) && spellTarget(i).length <= SHORT_SPELL);
+      expect(short.length).toBeGreaterThanOrEqual(2);
+      for (const i of short) expect(plan.cards.some((c) => c.type === 'spell' && c.item.id === i.id), `${seed} ${i.id}`).toBe(true);
+      checkShape(plan, `graine ${seed}`);
     }
   });
 
@@ -577,6 +644,37 @@ describe('séance du jour : bornes et variété sur des progressions variées', 
     }
   });
 
+  it('au plus deux « Nouveau jeu » par séance, avec et sans voix, sur toutes les progressions', () => {
+    for (const [name, p] of allStates()) {
+      for (const seed of [1, 2]) {
+        const plan = planDaily(p, PLAN_DAY, seeded(seed));
+        expect(newIntros(plan, p).size, name).toBeLessThanOrEqual(INTRO_MAX);
+        expect(newIntros(withoutListen(plan, seeded(seed)), p).size, `${name} sans voix`).toBeLessThanOrEqual(INTRO_MAX);
+        const lesson = currentLesson(p);
+        if (lesson) expect(newIntros(planLesson(p, lesson.id, seeded(seed), PLAN_DAY), p).size, `${name} leçon`).toBeLessThanOrEqual(INTRO_MAX);
+      }
+    }
+    expect(INTRO_MAX).toBe(2);
+  });
+
+  it('une leçon finie, comprendre, fabriquer, répondre et relier pas encore présentés : relier d’abord, puis un geste d’assembler', () => {
+    const p = lessonsLearned(1);
+    p.seenIntros = ['truefalse', 'gap', 'spell', 'memory', 'dialogue'];
+    for (const seed of [1, 2, 3]) {
+      const plan = planDaily(p, today, seeded(seed));
+      const fresh = newIntros(plan, p);
+      expect(fresh.size, `graine ${seed}`).toBeLessThanOrEqual(INTRO_MAX);
+      if (plan.cards.some((c) => c.type === 'match')) expect(fresh, `graine ${seed}`).toContain('match');
+      expect(fresh, `graine ${seed}`).toContain('build');
+      checkShape(plan, `graine ${seed}`);
+      checkShare(plan, p, `graine ${seed}`);
+    }
+    // Tout présenté : comprendre, fabriquer et répondre reviennent.
+    const all = { ...p, seenIntros: [...INTRO_TYPES] };
+    const plan = planDaily(all, today, seeded(1));
+    for (const t of ['hear', 'build', 'reply'] as const) expect(count(plan.cards, t), t).toBeGreaterThanOrEqual(1);
+  });
+
   it("60 jours d'absence avec tout à échéance : 14 révisions, aucune nouveauté le premier jour", () => {
     const start: Day = '2026-09-01';
     const p = finishedProgress();
@@ -639,9 +737,40 @@ describe('séance du jour : programme fini', () => {
 });
 
 describe('le jeu du jour', () => {
-  it('dès la première séance, toujours en dernier', () => {
-    expect(isGame(planDaily(emptyProgress(), today, seeded(1)).cards.at(-1)!)).toBe(true);
-    for (const [name, p] of Object.entries(planStates())) expect(isGame(planDaily(p, PLAN_DAY, seeded(1)).cards.at(-1)!), name).toBe(true);
+  it('un jeu dans chaque séance dès 4 mots ; un jeu final seulement sur d’autres mots que le jeu du milieu', () => {
+    for (const [name, p] of [...Object.entries(planStates()), ...allStates()]) {
+      for (const seed of [1, 2]) {
+        const plan = planDaily(p, PLAN_DAY, seeded(seed));
+        const games = plan.cards.filter(isGame);
+        const discovered = plan.cards.filter((c) => c.type === 'discover').map((c) => c.item);
+        const known = [...programItems.filter((i) => p.items[i.id] !== undefined), ...discovered];
+        const words = gameGroup([known], seeded(1));
+        if (words.length >= 4) expect(games.length, name).toBeGreaterThanOrEqual(1);
+        const mid = games.find((g) => g !== plan.cards.at(-1));
+        if (mid === undefined) continue;
+        // Les mots hors du jeu du milieu : 4 font des paires cachées, 5 relier ; sinon pas de jeu final.
+        const used = new Set(mid.group!.map((i) => i.id));
+        const others = gameGroup([known.filter((i) => !used.has(i.id))], seeded(1)).length;
+        const end = isGame(plan.cards.at(-1)!) ? plan.cards.at(-1)! : null;
+        expect(end !== null, `${name} : ${others} autres mots`).toBe(others >= 4);
+        if (end) for (const w of end.group!) expect(used.has(w.id), `${name} ${w.id}`).toBe(false);
+      }
+    }
+  });
+
+  it('deuxième séance d’une élève neuve : paires au milieu, pas de second jeu sur les mêmes mots, annonce « un jeu »', () => {
+    const p = emptyProgress();
+    for (const item of lessons[0].items.slice(0, NEW_MAX)) p.items[item.id] = state(1, today);
+    p.scenesHeard = [sceneOf(lessons[0].id)!.id];
+    p.daysVisited = [addDays(today, -1)];
+    for (const seed of [1, 2, 3]) {
+      const plan = planDaily(p, today, seeded(seed));
+      const games = plan.cards.filter(isGame);
+      expect(games.map((g) => g.type), `graine ${seed}`).toEqual(['memory']);
+      expect(isGame(plan.cards.at(-1)!)).toBe(false);
+      checkShape(plan, `graine ${seed}`);
+    }
+    expect(previewDaily(p, today).game).toBe(true);
   });
 
   it('des paires cachées au milieu, sur les mots du jour ; à la fin, relier dès 5 mots', () => {
@@ -658,6 +787,8 @@ describe('le jeu du jour', () => {
       for (const id of fresh.slice(0, 4)) expect(games[0].group!.map((i) => i.id)).toContain(id);
       expect(games[0].group).toHaveLength(4);
       expect(games[1].group).toHaveLength(5);
+      // Relier ne reprend aucun mot des paires.
+      for (const w of games[1].group!) expect(games[0].group!.map((i) => i.id)).not.toContain(w.id);
     }
   });
 
@@ -691,7 +822,9 @@ describe('refaire ou faire une leçon', () => {
       expect(ids(plan.cards.filter((c) => c.type === 'discover'))).toEqual(lesson.items.map((i) => i.id));
       checkShape(plan, 'leçon');
       checkShare(plan, emptyProgress(), 'leçon');
-      expect(isGame(plan.cards.at(-1)!)).toBe(true);
+      // Un jeu de paires au milieu ; la leçon 1 n'a qu'un mot de plus : pas de second jeu.
+      expect(plan.cards.filter(isGame).map((c) => c.type)).toEqual(['memory']);
+      expect(isGame(plan.cards.at(-1)!)).toBe(false);
       for (const c of plan.cards) {
         expect(c.type).not.toBe('translate');
         if (c.type === 'spell') expect(spellTarget(c.item).length).toBeLessThanOrEqual(SHORT_SPELL);
@@ -724,7 +857,35 @@ describe('revoir les mots qui résistent', () => {
     expect(planDifficult(lessonsLearned(3), seeded(1))).toEqual({ kind: 'extra', scored: true, lessonId: null, cards: [] });
   });
 
-  it('au plus 10, ceux qui ont le plus résisté ; un guidé puis un autre ; séance en plus, notée, sans jeu', () => {
+  /** Une carte d'un autre geste que « choisir » pour l'élément : épeler, remettre dans l'ordre, ou un jeu de paires. */
+  const otherGesture = (plan: SessionPlan, id: string): boolean =>
+    plan.cards.some((c) => (c.item.id === id && !isChoice(c) && !isGame(c)) || (isGame(c) && c.group!.some((w) => w.id === id)));
+
+  /** Les règles de la séance « Les revoir maintenant ». */
+  function checkDifficult(plan: SessionPlan, p: Progress, label: string): void {
+    checkShape(plan, label);
+    const items = [...new Set(plan.cards.filter((c) => !isGame(c)).map((c) => c.item.id))];
+    expect(items.length, label).toBeLessThanOrEqual(10);
+    for (const id of items) {
+      const own = plan.cards.filter((c) => c.item.id === id && !isGame(c));
+      // Une carte guidée d'abord, jamais son dernier exercice.
+      expect(GUIDED, `${label} ${id}`).toContain(own[0].type);
+      for (const c of own) expect(c.type, `${label} ${id}`).not.toBe(p.items[id].last);
+      // Au plus une carte guidée, et la seconde (s'il y en a une) d'un autre geste.
+      expect(own.filter(isChoice).length, `${label} ${id}`).toBe(1);
+    }
+    // Les jeux : des paires cachées sur ces mots, une par 4 mots, au plus 2, jamais en dernier.
+    const games = plan.cards.filter(isGame);
+    expect(games.length, label).toBeLessThanOrEqual(2);
+    for (const g of games) {
+      expect(g.type, label).toBe('memory');
+      expect(g, label).not.toBe(plan.cards.at(-1));
+      for (const w of g.group!) expect(items, label).toContain(w.id);
+    }
+    expect(plan.cards.filter((c) => !isGame(c)).length, label).toBeLessThanOrEqual(DAILY_CAP);
+  }
+
+  it('au plus 10, ceux qui ont le plus résisté ; un guidé puis un autre geste chacun ; séance en plus, notée', () => {
     const p = lessonsLearned(6);
     const learned = lessons.slice(0, 6).flatMap((l) => l.items);
     learned.slice(0, 14).forEach((item, i) => (p.items[item.id] = state(1, addDays(today, 1), 2 + (i % 5), null)));
@@ -738,15 +899,42 @@ describe('revoir les mots qui résistent', () => {
       const plan = planDifficult(p, seeded(seed));
       expect(plan.kind).toBe('extra');
       expect(plan.scored).toBe(true);
-      expect(plan.cards.some(isGame)).toBe(false);
-      expect(new Set(ids(plan.cards))).toEqual(new Set(expected));
+      expect(new Set(plan.cards.filter((c) => !isGame(c)).map((c) => c.item.id))).toEqual(new Set(expected));
+      checkDifficult(plan, p, `graine ${seed}`);
+      // Un autre geste pour chaque élément qui en a un : épeler un mot court, remettre une phrase dans l'ordre, ou
+      // les paires cachées pour un mot.
       for (const id of expected) {
-        const own = plan.cards.filter((c) => c.item.id === id);
-        expect(GUIDED, id).toContain(own[0].type);
-        if (own[1]) expect(GUIDED, id).not.toContain(own[1].type);
+        const item = programItems.find((i) => i.id === id)!;
+        const hasOther = item.kind === 'phrase' || (canSpell(item) && spellTarget(item).length <= SHORT_SPELL);
+        if (hasOther) expect(otherGesture(plan, id), `graine ${seed} ${id}`).toBe(true);
       }
-      checkShape(plan, `graine ${seed}`);
+      // Les mots pris dans un jeu : au moins un jeu dès 4 mots qui y tiennent.
+      const words = gameGroup([expected.map((id) => programItems.find((i) => i.id === id)!)], seeded(1));
+      if (words.length >= 4) expect(plan.cards.some(isGame), `graine ${seed}`).toBe(true);
     }
+  });
+
+  it('dix mots longs, sans épeler possible : des paires cachées pour eux, jamais plus de 3 « choisir » à la suite', () => {
+    const p = lessonsLearned(lessons.length);
+    const long = programItems.filter((i) => i.kind === 'word' && !(canSpell(i) && spellTarget(i).length <= SHORT_SPELL)).slice(0, 10);
+    const lasts: CardType[] = ['recognize', 'truefalse', 'listen'];
+    long.forEach((item, i) => (p.items[item.id] = state(1, addDays(today, 1), 3, lasts[i % 3])));
+    for (const seed of [1, 2, 3]) {
+      for (const plan of [planDifficult(p, seeded(seed)), withoutListen(planDifficult(p, seeded(seed)), seeded(seed))]) {
+        checkDifficult(plan, p, `graine ${seed}`);
+        const items = new Set(plan.cards.filter((c) => !isGame(c)).map((c) => c.item.id));
+        // Chaque mot gardé a sa carte ; il en reste assez (deux jeux de 4 mots séparent 9 « choisir » au plus).
+        expect(items.size, `graine ${seed}`).toBeGreaterThanOrEqual(8);
+        expect(plan.cards.filter(isGame)).toHaveLength(2);
+      }
+    }
+  });
+
+  it('au plus deux « Nouveau jeu » dans cette séance aussi', () => {
+    const p = lessonsLearned(6);
+    p.seenIntros = [];
+    lessons.slice(0, 6).flatMap((l) => l.items).slice(0, 12).forEach((item) => (p.items[item.id] = state(1, addDays(today, 1), 3, null)));
+    for (const seed of [1, 2, 3]) expect(newIntros(planDifficult(p, seeded(seed)), p).size).toBeLessThanOrEqual(INTRO_MAX);
   });
 });
 

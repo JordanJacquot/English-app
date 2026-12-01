@@ -719,7 +719,9 @@ describe('séances entières', () => {
     p.items[l2.items[0].id] = dueState(1);
     p.lessonsDone = [l1.id];
     p.scenesHeard = [sceneOf(l1.id)!.id];
-    p.seenIntros = ['truefalse', 'gap', 'spell'];
+    // Au plus deux « Nouveau jeu » par séance : comprendre et les jeux déjà présentés, fabriquer et répondre le
+    // seront dans cette séance.
+    p.seenIntros = ['truefalse', 'gap', 'spell', 'memory', 'match', 'hear'];
     return p;
   }
 
@@ -748,7 +750,7 @@ describe('séances entières', () => {
     for (const t of FOUR) expect(seen).toContain(t);
     const saved = await loadProgress(store);
     expect(saved.scenesHeard).toContain(sceneOf(allLessons()[1].id)!.id);
-    expect(saved.seenIntros).toEqual(expect.arrayContaining(['hear', 'build', 'reply']));
+    expect([...saved.seenIntros].sort()).toEqual(['build', 'gap', 'hear', 'match', 'memory', 'reply', 'spell', 'truefalse']);
     expect(saved.lastDailyDone).toBe(TODAY);
     // Les éléments fabriqués ne reçoivent jamais de niveau.
     expect(Object.keys(saved.items).some((id) => id.includes('#'))).toBe(false);
