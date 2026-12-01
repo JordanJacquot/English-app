@@ -36,14 +36,6 @@ export function dialoguesAfter(lessonId: string): Dialogue[] {
   return DIALOGUES.filter((dialogue) => dialogue.afterLesson === lessonId);
 }
 
-/**
- * Les petites conversations d'avant les scènes (les douze des leçons 3 et 5, `tN-d1` et `tN-d2`), ouvertes par la
- * leçon `lessonId` : ce sont les seules que les écrans proposent pour l'instant.
- */
-export function conversationsAfter(lessonId: string): Dialogue[] {
-  return dialoguesAfter(lessonId).filter((dialogue) => /-d[0-9]+$/.test(dialogue.id));
-}
-
 /** La scène de la leçon `lessonId`. */
 export function sceneOf(lessonId: string): Dialogue | undefined {
   return DIALOGUES.find((dialogue) => dialogue.afterLesson === lessonId);

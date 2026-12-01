@@ -15,7 +15,7 @@ import { say } from '../cards/parts';
 
 /** Pause avant la réplique suivante de l'autre personne (après sa bonne réponse, ou entre deux répliques), en ms. */
 export const NEXT_TURN_DELAY = 900;
-/** Attente maximale de la fin d'une phrase dite avant d'enchaîner : une voix qui ne répond pas ne bloque rien. */
+/** Le plafond d'attente d'une phrase dite (bubbles.ts), repris ici. */
 export { SPEECH_MAX };
 
 /** Fait défiler pour montrer `target` (sans rien faire si le navigateur ne sait pas). */

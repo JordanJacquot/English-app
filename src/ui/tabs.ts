@@ -3,12 +3,12 @@ import { button, el } from './dom';
 import { icon, type IconName } from './icons';
 import { T } from './texts';
 
-export type Tab = 'home' | 'more' | 'words' | 'settings';
+export type Tab = 'home' | 'more' | 'progress' | 'settings';
 
 const TABS: { name: Tab; icon: IconName; label: string }[] = [
   { name: 'home', icon: 'home', label: T.tabs.home },
   { name: 'more', icon: 'path', label: T.tabs.more },
-  { name: 'words', icon: 'book', label: T.tabs.words },
+  { name: 'progress', icon: 'chart', label: T.tabs.progress },
   { name: 'settings', icon: 'sliders', label: T.tabs.settings },
 ];
 

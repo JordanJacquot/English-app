@@ -270,6 +270,27 @@ describe('écouter la scène', () => {
     expect(Object.keys(saved.items).sort()).toEqual([FINE.id, HELLO.id].sort());
   });
 
+  it('« Réécouter » ramène le haut de la scène à l’écran', async () => {
+    const calls: { el: Element; arg: unknown }[] = [];
+    const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+    Element.prototype.scrollIntoView = function (this: Element, arg?: boolean | ScrollIntoViewOptions) {
+      calls.push({ el: this, arg });
+    };
+    try {
+      await open([sceneCard(S1), recognize(HELLO)]);
+      await tick(SCENE_TURN_MIN * 3);
+      calls.length = 0;
+      button(T.cards.sceneReplay).click();
+      await tick(0);
+      expect(calls).toHaveLength(1);
+      expect(calls[0].el).toBe(body().querySelector('.surtitre'));
+      expect(calls[0].arg).toEqual({ block: 'start' });
+    } finally {
+      if (original) Object.defineProperty(Element.prototype, 'scrollIntoView', original);
+      else delete (Element.prototype as unknown as Record<string, unknown>).scrollIntoView;
+    }
+  });
+
   it('« Réécouter » reprend la scène du début, et l’ancienne lecture ne fait plus rien', async () => {
     await open([sceneCard(S1), recognize(HELLO)]);
     await tick(SCENE_TURN_MIN);
@@ -368,6 +389,38 @@ describe('comprendre à l’oreille', () => {
     expect(shownType()).toBe('recognize');
   });
 
+  it('juste : la phrase anglaise est redite, et la suite attend la fin de cette phrase', async () => {
+    const c = hear();
+    const ends = voiceWithEnds();
+    await open([c, recognize(HELLO)]);
+    choice(fr(c.sentence!.fr)).click();
+    expect(voice.spoken()).toEqual([c.sentence!.en, c.sentence!.en]);
+    await tick(AUTO_NEXT_MIN);
+    expect(shownType()).toBe('hear');
+    ends[1]();
+    await tick(0);
+    expect(shownType()).toBe('recognize');
+  });
+
+  it('la ligne de la phrase anglaise a sa place dès le début : les choix ne bougent pas quand elle apparaît', async () => {
+    const c = hear();
+    await open([c, recognize(HELLO)]);
+    const line = body().querySelector<HTMLElement>('.phrase-entendue')!;
+    expect(line).not.toBeNull();
+    expect(line.textContent).toBe('');
+    expect(line.compareDocumentPosition(choices()[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const above = (): Element[] =>
+      [...body().querySelectorAll('*')].filter((n) => n.compareDocumentPosition(choices()[0]) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const before = above();
+    choice(fr(c.sentence!.fr)).click();
+    // La même ligne, remplie ; rien d'inséré au-dessus des choix.
+    expect(body().querySelector('.phrase-entendue')).toBe(line);
+    expect(line.textContent).toBe(c.sentence!.en);
+    expect(above()).toEqual(before);
+    const css = readFileSync(join(process.cwd(), 'src', 'ui', 'styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(/\n\.phrase-entendue\s*\{([^}]*)\}/.exec(css)![1]).toMatch(/min-height:/);
+  });
+
   it('pas tout à fait : le bon français, la phrase redite, « Suivant », et la carte revient une fois', async () => {
     const c = hear();
     await open([c, recognize(HELLO)]);
@@ -451,6 +504,27 @@ describe('fabriquer la phrase', () => {
     [...root.querySelectorAll<HTMLButtonElement>('[data-carte] .phrase-ordre .mot')][0].click();
     expect(placed()).toEqual([]);
     expect(button(T.cards.validate).disabled).toBe(true);
+  });
+
+  it('au clavier : après un appui, le focus va à l’étiquette suivante encore libre, ou suit l’étiquette rendue', async () => {
+    const c = build();
+    await open([c]);
+    const words = c.choices;
+    const first = tile(words[0]);
+    first.click();
+    // L'étiquette posée a quitté la réserve : le focus va à la suivante, à sa place d'avant.
+    expect(document.activeElement).toBe(tile(words[1]));
+    tile(words[words.length - 1]).click();
+    // La dernière de la réserve : on revient à la première encore libre.
+    expect(document.activeElement).toBe(tile(words[1]));
+    const line = (): HTMLButtonElement[] => [...root.querySelectorAll<HTMLButtonElement>('[data-carte] .phrase-ordre .mot')];
+    line()[0].click();
+    // Rendue : le focus suit l'étiquette dans la réserve.
+    expect(document.activeElement).toBe(tile(words[0]));
+    // Tout posé : le focus va à la dernière étiquette posée.
+    for (const w of words.slice(0, -1)) tile(w).click();
+    expect(tiles()).toHaveLength(0);
+    expect(document.activeElement).toBe(line()[line().length - 1]);
   });
 
   it('juste : la ligne en vert, la phrase dite, puis la suite vient seule', async () => {
@@ -559,6 +633,21 @@ describe('répondre', () => {
     expect(band()!.classList.contains('etat-juste')).toBe(true);
     expect(findButton(T.cards.next)).toBeUndefined();
     await tick(AUTO_NEXT_MIN);
+    expect(shownType()).toBe('recognize');
+  });
+
+  it('juste : la suite attend la fin de la réponse dite', async () => {
+    const c = reply();
+    const ends = voiceWithEnds();
+    await open([c, recognize(HELLO)]);
+    ends[0]();
+    choice(replyRight(c)).click();
+    expect(voice.spoken()).toEqual([c.sentence!.en, replyRight(c)]);
+    button(T.cards.validate).click();
+    await tick(AUTO_NEXT_MIN);
+    expect(shownType()).toBe('reply');
+    ends[1]();
+    await tick(0);
     expect(shownType()).toBe('recognize');
   });
 

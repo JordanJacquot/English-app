@@ -460,7 +460,7 @@ describe('petite conversation : présentation « Nouveau jeu »', () => {
   });
 });
 
-describe('écran de fin : une petite conversation', () => {
+describe('écran de fin : rejouer la scène de la leçon', () => {
   const lessons = allLessons();
   const byId = (id: string): Lesson => lessons.find((l) => l.id === id)!;
 
@@ -483,14 +483,15 @@ describe('écran de fin : une petite conversation', () => {
 
   const offer = (): HTMLElement | null => root.querySelector('.conversation-offre');
 
-  it('la leçon 3 du thème vient d’être faite : la carte « Une petite conversation » au-dessus des autres boutons', async () => {
+  it('la leçon 3 du thème vient d’être faite : la carte « Rejoue la scène » au-dessus des autres boutons', async () => {
     voice = fakeVoice({ listening: false });
     const app = await start(withLessons([byId('t1-l1'), byId('t1-l2')]));
     await playLesson(app, 't1-l3');
     expect(root.querySelector('.ecran.fin')).not.toBeNull();
     const card = offer()!;
     expect(card).not.toBeNull();
-    expect(card.textContent).toContain(T.done.dialogue);
+    expect(card.textContent).toContain(T.done.scene);
+    expect(T.done.scene).toBe('Rejoue la scène');
     expect(card.textContent).toContain(fr(D1.place));
     expect(card.textContent).toContain(fr(D1.title));
     const play = [...card.querySelectorAll('button')].find((b) => b.textContent?.trim() === T.done.play)!;
@@ -508,24 +509,43 @@ describe('écran de fin : une petite conversation', () => {
     expect(root.querySelector<HTMLElement>('main')!.dataset.conversation).toBe(D1.id);
   }, 30_000);
 
-  it('rien quand la conversation est déjà faite', async () => {
+  it('rien quand la scène est déjà jouée ; « Continuer » reste le bouton principal, le seul', async () => {
     voice = fakeVoice({ listening: false });
     const app = await start({ ...withLessons([byId('t1-l1'), byId('t1-l2')]), dialoguesDone: [D1.id] });
     await playLesson(app, 't1-l3');
     expect(root.querySelector('.ecran.fin')).not.toBeNull();
     expect(offer()).toBeNull();
+    // Sans scène proposée, « Continuer » reste le bouton principal, le seul.
+    expect(root.querySelectorAll('.fin .bouton-principal')).toHaveLength(1);
+    expect(button(T.done.continue).classList.contains('bouton-principal')).toBe(true);
+    expect(button(T.done.stop).classList.contains('bouton-secondaire')).toBe(true);
   }, 30_000);
 
-  it('rien après une leçon qui n’ouvre pas de conversation', async () => {
+  it('toutes les leçons maintenant : la leçon 2 finie propose aussi sa scène, et « Jouer » l’ouvre', async () => {
     voice = fakeVoice({ listening: false });
     const app = await start(withLessons([byId('t1-l1')]));
     await playLesson(app, 't1-l2');
     expect(root.querySelector('.ecran.fin')).not.toBeNull();
-    expect(offer()).toBeNull();
-    // Sans conversation proposée, « Continuer » reste le bouton principal, le seul.
-    expect(root.querySelectorAll('.fin .bouton-principal')).toHaveLength(1);
-    expect(button(T.done.continue).classList.contains('bouton-principal')).toBe(true);
-    expect(button(T.done.stop).classList.contains('bouton-secondaire')).toBe(true);
+    const second = sceneOf('t1-l2')!;
+    const card = offer()!;
+    expect(card).not.toBeNull();
+    expect(card.textContent).toContain(fr(second.place));
+    expect(card.textContent).toContain(fr(second.title));
+    expect(button(T.done.continue).classList.contains('bouton-secondaire')).toBe(true);
+    [...card.querySelectorAll('button')].find((b) => b.textContent?.trim() === T.done.play)!.click();
+    expect(root.querySelector<HTMLElement>('main')!.dataset.conversation).toBe(second.id);
+  }, 30_000);
+
+  it('après une leçon, « Continuer » ouvre la leçon suivante en entier', async () => {
+    voice = fakeVoice({ listening: false });
+    const app = await start(withLessons([byId('t1-l1')]));
+    await playLesson(app, 't1-l2');
+    const go = vi.spyOn(app, 'go').mockImplementation(() => {});
+    button(T.done.continue).click();
+    const screen = go.mock.calls[0][0];
+    if (screen.name !== 'session') throw new Error('pas de séance');
+    expect(screen.plan.kind).toBe('lesson');
+    expect(screen.plan.lessonId).toBe('t1-l3');
   }, 30_000);
 
   it('rien quand une leçon déjà faite est refaite', async () => {
@@ -536,7 +556,7 @@ describe('écran de fin : une petite conversation', () => {
     expect(offer()).toBeNull();
   }, 30_000);
 
-  it('une séance du jour qui finit la leçon 5 propose sa conversation', async () => {
+  it('une séance du jour qui finit la leçon 5 propose sa scène', async () => {
     const p = withLessons(lessons.slice(0, 4));
     const fifth = byId('t1-l5');
     const [last, ...rest] = [...fifth.items].reverse();

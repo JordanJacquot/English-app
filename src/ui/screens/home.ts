@@ -23,7 +23,11 @@ function themeButton(app: App): HTMLButtonElement {
   return toggle;
 }
 
-/** La grande carte de la séance du jour : ce qu'elle contient, puis « Commencer » ou « Continuer ». */
+/**
+ * La grande carte de la séance du jour : ce qu'elle contient (les nombres, puis une scène à écouter et un jeu quand
+ * il y en a, avec une petite icône), puis « Commencer » ou « Continuer ». Sans voix anglaise, les nombres restent ceux
+ * de la séance avec voix (l'annonce ne sait composer que celle-là) : une nouveauté de plus ou de moins, rarement.
+ */
 function todayCard(app: App, preview: DailyPreview, doneToday: boolean): HTMLElement {
   const lines =
     preview.kind === 'review'
@@ -31,6 +35,9 @@ function todayCard(app: App, preview: DailyPreview, doneToday: boolean): HTMLEle
       : [preview.fresh > 0 && T.home.fresh(preview.fresh), preview.review > 0 && T.home.toReview(preview.review)].filter(
           (t): t is string => typeof t === 'string',
         );
+  const extra = (name: 'bubble' | 'memory', text: string): HTMLElement =>
+    el('p', { class: 'seance-extra' }, [icon(name), el('span', { text })]);
+  const extras = [preview.scene && extra('bubble', T.home.withScene), preview.game && extra('memory', T.home.withGame)];
 
   return el('section', { class: 'carte-accent seance-du-jour' }, [
     el('div', { class: 'carte-accent-haut' }, [
@@ -38,6 +45,7 @@ function todayCard(app: App, preview: DailyPreview, doneToday: boolean): HTMLEle
       el('span', { class: 'pastille', attrs: { 'aria-hidden': 'true' } }),
     ]),
     ...lines.map((text, i) => el('p', { class: i === 0 ? 'seance-grand' : 'seance-detail', text })),
+    ...extras,
     doneToday && el('p', { class: 'bravo-du-jour' }, [icon('check'), el('span', { text: T.home.doneToday })]),
     button(
       { class: 'bouton bouton-principal' },

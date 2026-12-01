@@ -28,7 +28,7 @@ const start = (): Promise<App> => startApp(root, { voice, store: memoryStore(), 
 const TABS = [
   { name: 'home', label: T.tabs.home },
   { name: 'more', label: T.tabs.more },
-  { name: 'words', label: T.tabs.words },
+  { name: 'progress', label: T.tabs.progress },
   { name: 'settings', label: T.tabs.settings },
 ] as const;
 
@@ -47,6 +47,13 @@ describe('barre d’onglets', () => {
     }
   });
 
+  it('Accueil, Parcours, Progrès, Réglages ; Progrès avec une courbe qui monte', async () => {
+    const app = await start();
+    const buttons = [...tabBar(app, 'home').querySelectorAll('button')];
+    expect(buttons.map((b) => b.textContent)).toEqual(['Accueil', 'Parcours', 'Progrès', 'Réglages']);
+    expect(buttons.map((b) => b.querySelector('svg')!.getAttribute('data-icone'))).toEqual(['home', 'path', 'chart', 'sliders']);
+  });
+
   it.each(TABS.map((t) => t.name))('onglet courant « %s » : lui seul est marqué', async (current) => {
     const app = await start();
     const buttons = [...tabBar(app, current).querySelectorAll('button')];
@@ -57,7 +64,7 @@ describe('barre d’onglets', () => {
 
   it('chaque bouton mène à son écran et coupe le son en cours', async () => {
     const app = await start();
-    const nav = tabBar(app, 'words');
+    const nav = tabBar(app, 'progress');
     const go = vi.spyOn(app, 'go').mockImplementation(() => {});
     for (const b of nav.querySelectorAll('button')) b.click();
     expect(go.mock.calls.map((c) => c[0].name)).toEqual(TABS.map((t) => t.name));
@@ -98,6 +105,7 @@ describe('icônes', () => {
     'bubble',
     'tiles',
     'bubbles',
+    'chart',
   ];
 
   it.each(NAMES)('« %s » : un dessin en traits, de la couleur du texte, caché au lecteur d’écran', (name) => {

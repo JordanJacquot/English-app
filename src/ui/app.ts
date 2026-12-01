@@ -10,9 +10,9 @@ import * as dialogue from './screens/dialogue';
 import * as done from './screens/done';
 import * as home from './screens/home';
 import * as more from './screens/more';
+import * as progressScreen from './screens/progress';
 import * as session from './screens/session';
 import * as settings from './screens/settings';
-import * as words from './screens/words';
 import { applyTheme } from './theme';
 
 export interface App {
@@ -52,7 +52,7 @@ export type Screen =
   | { name: 'session'; plan: SessionPlan }
   | { name: 'done'; plan: SessionPlan; newItems: Item[] }
   | { name: 'more' }
-  | { name: 'words' }
+  | { name: 'progress' }
   | { name: 'settings' }
   | { name: 'dialogue'; id: string };
 
@@ -67,7 +67,7 @@ const SCREENS: { [N in ScreenName]: RenderScreen<N> } = {
   session: session.render,
   done: done.render,
   more: more.render,
-  words: words.render,
+  progress: progressScreen.render,
   settings: settings.render,
   dialogue: dialogue.render,
 };

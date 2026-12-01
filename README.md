@@ -7,7 +7,10 @@ gros texte, gros boutons, tout est expliqué en français avec des mots simples,
 
 ## Ce que fait l'appli
 
-- Une séance par jour d'environ 5 minutes, lancée par un seul gros bouton.
+- Une séance par jour d'environ 7 minutes, lancée par un seul gros bouton.
+- On apprend par situations : chaque leçon a sa petite scène de la vie de tous les jours (dire bonjour, commander un
+  thé, demander son chemin). On l'écoute d'abord en entier, on en découvre les mots, on s'entraîne avec des exercices
+  variés (jamais deux fois de suite le même), puis on la rejoue en tenant son rôle.
 - Chaque mot et chaque phrase s'écoutent, à vitesse normale ou lente.
 - On répète à voix haute, et l'appli dit si elle a bien compris.
 - Les mots déjà vus reviennent tout seuls au bon moment, sans rien régler.
@@ -25,19 +28,25 @@ gros texte, gros boutons, tout est expliqué en français avec des mots simples,
 
 - **Accueil** : un gros bouton « Commencer » pour la séance du jour, et un bouton rond pour passer du mode jour au
   mode nuit. Les compteurs (mots appris, jours de présence) ne baissent jamais.
-- **La barre d'onglets**, en bas : Accueil, Parcours, Mes mots et Réglages. L'appli existe en mode jour et en mode nuit,
+  La carte de la séance dit ce qu'elle contient : les nouveaux mots, les mots à revoir, une scène à écouter, un jeu.
+- **La barre d'onglets**, en bas : Accueil, Parcours, Progrès et Réglages. L'appli existe en mode jour et en mode nuit,
   au choix, à l'accueil ou dans les Réglages.
 - **La séance** : des cartes, une par écran, avec une barre de progression et une croix pour arrêter (ce qui est fait
-  reste acquis). On découvre des mots, on choisit la bonne traduction, on remet une phrase dans l'ordre, on la dit.
-  S'y ajoutent peu à peu : vrai ou faux, le mot manquant dans une phrase, épeler un mot avec des lettres, et un petit
-  jeu en fin de séance (relier chaque mot à sa traduction, téléphone tenu en largeur, ou retrouver les paires
-  cachées). Un court écran « Nouveau jeu » présente chaque exercice la première fois.
-- **Les petites conversations** : douze scènes de la vie de tous les jours (au café, à l'hôtel, pour se présenter).
-  L'autre personne parle, on choisit la bonne réponse parmi trois. Chacune s'ouvre après une leçon, et se retrouve
-  ensuite dans le Parcours.
-- **Parcours** : le chemin des leçons. Pour qui veut avancer plus vite, on peut enchaîner autant de leçons qu'on
-  veut, ou refaire une leçon déjà faite.
-- **Mes mots** : tout ce qu'on a déjà vu, rangé par thème, avec un bouton pour écouter.
+  reste acquis). Les exercices, tous là dès les premières séances et mélangés : écouter la scène de la leçon,
+  découvrir un mot, reconnaître sa traduction, écouter et choisir, vrai ou faux, traduire, le mot manquant dans une
+  phrase, remettre une phrase dans l'ordre, épeler un mot avec des lettres, comprendre une phrase entendue, fabriquer
+  une phrase nouvelle avec des étiquettes de mots, choisir sa réponse à ce que dit l'autre personne, et répéter à voix
+  haute. Chaque séance finit par un petit jeu (relier chaque mot à sa traduction, téléphone tenu en largeur, ou
+  retrouver les paires cachées). Un court écran « Nouveau jeu » présente chaque exercice la première fois.
+- **Les scènes à rejouer** : trente petites conversations, une par leçon (au café, à l'hôtel, pour se présenter).
+  L'autre personne parle, on choisit la bonne réponse parmi trois. Quand une leçon est finie, l'appli propose de
+  rejouer sa scène ; on la retrouve ensuite dans le Parcours.
+- **Parcours** : le chemin des leçons, chacune avec sa scène. Pour qui veut avancer plus vite, on peut enchaîner
+  autant de leçons qu'on veut, refaire une leçon déjà faite ou rejouer sa scène.
+- **Progrès** : pour voir où l'on en est, sans note ni pourcentage. Les mots bien retenus, en cours et à revoir
+  encore ; les situations déjà jouées ; quatre jauges en mots simples (comprendre à l'oreille, comprendre à l'écrit,
+  écrire, parler) ; les mots qui résistent, avec un bouton pour les revoir tout de suite ; le calendrier du mois avec
+  les jours où l'on est venu ; et tous ses mots, avec un bouton pour écouter.
 - **Réglages** : l'apparence (jour ou nuit), la taille du texte, la vitesse de la voix, les cartes où l'on parle, et un
   bouton « Tester le son ».
 

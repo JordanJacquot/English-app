@@ -58,6 +58,7 @@ export function render(
   let timers: ReturnType<typeof setTimeout>[] = [];
   let heard = false;
 
+  const top = surtitle(T.cards.titles.scene);
   const list = bubbleList(T.cards.sceneTurns);
   const next = el('div', { class: 'scene-suite' });
   const skip = skipLink(root);
@@ -67,6 +68,8 @@ export function render(
       if (!root.isConnected) return;
       void app.voice.stop();
       play();
+      // Tout reprend du début : le haut de la scène revient à l'écran.
+      if (typeof top.scrollIntoView === 'function') top.scrollIntoView({ block: 'start' });
     },
     [icon('again')],
   );
@@ -113,7 +116,7 @@ export function render(
   }
 
   root.append(
-    surtitle(T.cards.titles.scene),
+    top,
     el('div', { class: 'scene-haut' }, [
       el('div', { class: 'scene-titres' }, [
         el('p', { class: 'scene-lieu', text: fr(dialogue.place) }),

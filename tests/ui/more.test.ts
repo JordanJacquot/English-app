@@ -3,11 +3,9 @@ import { startApp, type App } from '../../src/ui/app';
 import { emptyProgress, loadProgress, saveProgress, type Progress } from '../../src/core/progress';
 import { allLessons, THEMES } from '../../src/content';
 import type { Lesson } from '../../src/content/types';
-import { DIALOGUES, conversationsAfter } from '../../src/content/dialogues';
+import { sceneOf } from '../../src/content/dialogues';
 import type { Dialogue } from '../../src/content/dialogues/types';
 
-/** Les douze petites conversations (leçons 3 et 5), les seules que le parcours montre pour l'instant. */
-const CONVERSATIONS = DIALOGUES.filter((d) => conversationsAfter(d.afterLesson).includes(d));
 import { fakeVoice, type FakeVoice } from '../helpers/fake-voice';
 import { memoryStore, type MemoryStore } from '../helpers/memory-store';
 import { flush, playSessionToEnd } from '../helpers/play';
@@ -86,8 +84,8 @@ describe('Parcours : dessin et barre d’onglets', () => {
 
   it('les onglets mènent aux autres écrans', async () => {
     await open();
-    [...root.querySelectorAll<HTMLButtonElement>('nav.onglets button')].find((b) => b.textContent === T.tabs.words)!.click();
-    expect(root.querySelector('h1')!.textContent).toBe(T.words.title);
+    [...root.querySelectorAll<HTMLButtonElement>('nav.onglets button')].find((b) => b.textContent === T.tabs.progress)!.click();
+    expect(root.querySelector('h1')!.textContent).toBe(T.progress.title);
   });
 
   it('chaque leçon a une pastille ronde avec son rang dans tout le programme (1 à 30)', async () => {
@@ -101,7 +99,7 @@ describe('Parcours : dessin et barre d’onglets', () => {
     for (const l of [lessons[0], lessons[1]]) {
       expect(badge(l).querySelector('svg')!.getAttribute('data-icone')).toBe('check');
       expect(row(l).querySelector('.lecon-etat')!.textContent).toBe(T.more.stateDone);
-      expect(rowButtons(l)).toEqual([T.more.redo]);
+      expect(rowButtons(l)).toEqual([T.more.redo, T.more.replayScene]);
     }
   });
 
@@ -131,96 +129,59 @@ describe('Parcours : dessin et barre d’onglets', () => {
   });
 });
 
-describe('Parcours : les petites conversations', () => {
-  const convRow = (id: string): HTMLElement => {
-    const r = root.querySelector<HTMLElement>(`[data-conversation="${id}"]`);
-    if (!r) throw new Error(`pas de ligne pour la conversation ${id}`);
-    return r;
-  };
-  const convButtons = (id: string): string[] =>
-    [...convRow(id).querySelectorAll('button')].map((b) => (b.textContent ?? '').trim());
+describe('Parcours : la scène de chaque leçon', () => {
+  const sceneLine = (l: Lesson): HTMLElement => row(l).querySelector<HTMLElement>('.lecon-scene')!;
+  const scene = (l: Lesson): Dialogue => sceneOf(l.id)!;
 
-  it('une ligne juste après la leçon 3 et la leçon 5 de chaque thème, douze en tout', async () => {
+  it('chaque leçon montre le lieu et le titre de sa scène, en texte doux, avec une petite bulle', async () => {
     await open();
-    expect(CONVERSATIONS).toHaveLength(12);
-    expect(root.querySelectorAll('[data-conversation]')).toHaveLength(CONVERSATIONS.length);
-    for (const d of CONVERSATIONS) {
-      const theme = THEMES.find((t) => t.id === d.themeId)!;
-      const rank = theme.lessons.findIndex((l) => l.id === d.afterLesson);
-      expect(rank === 2 || rank === 4, d.id).toBe(true);
-      expect(row(theme.lessons[rank]).nextElementSibling).toBe(convRow(d.id));
-      const r = convRow(d.id);
-      expect(r.querySelector('.conversation-mot')!.textContent).toBe(T.more.conversation);
-      expect(r.querySelector('.lecon-titre')!.textContent).toBe(fr(d.title));
-      expect(r.querySelector('.lecon-pastille svg')!.getAttribute('data-icone')).toBe('bubble');
+    for (const l of lessons) {
+      const line = sceneLine(l);
+      expect(line, l.id).not.toBeNull();
+      expect(line.textContent, l.id).toBe(T.more.sceneLine(fr(scene(l).place), fr(scene(l).title)));
+      expect(line.querySelector('svg')!.getAttribute('data-icone')).toBe('bubble');
+      // Sous le titre de la leçon.
+      expect(row(l).querySelector('.lecon-titre')!.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
+    expect(T.more.sceneLine('Au café', 'Commander')).toBe('Au café\u00a0: Commander');
   });
 
-  /** La conversation qu'ouvre la leçon de rang `index` dans tout le programme (il doit y en avoir une). */
-  const openedBy = (index: number): Dialogue => {
-    const found = CONVERSATIONS.filter((d) => d.afterLesson === lessons[index].id);
-    expect(found, lessons[index].id).toHaveLength(1);
-    return found[0];
-  };
-
-  it('« Bientôt », sans bouton, tant que sa leçon n’est pas faite ; « Jouer » sinon', async () => {
-    const done = lessons.slice(0, 8);
-    await open(doneProgress(done));
-    for (const d of CONVERSATIONS) {
-      const available = done.some((l) => l.id === d.afterLesson);
-      expect(convRow(d.id).dataset.etat, d.id).toBe(available ? 'ouverte' : 'a-venir');
-      if (available) {
-        expect(convRow(d.id).querySelector('.lecon-etat'), d.id).toBeNull();
-        expect(convButtons(d.id), d.id).toEqual([T.more.play]);
-      } else {
-        expect(convRow(d.id).querySelector('.lecon-etat')!.textContent, d.id).toBe(T.more.soon);
-        expect(convButtons(d.id), d.id).toEqual([]);
-      }
-    }
-    // Le premier thème entier et trois leçons du deuxième : trois conversations ouvertes.
-    expect(root.querySelectorAll('[data-conversation][data-etat="ouverte"]')).toHaveLength(3);
+  it('plus de lignes « Conversation » séparées : une ligne par leçon, rien d’autre', async () => {
+    await open(doneProgress(lessons.slice(0, 8)));
+    expect(root.querySelectorAll('[data-conversation]')).toHaveLength(0);
+    expect(root.querySelectorAll('.lecons > li')).toHaveLength(lessons.length);
+    expect(root.textContent).not.toContain('Conversation');
   });
 
-  it('« Jouer » quand sa leçon est faite ; le bouton ouvre la conversation', async () => {
+  it('faite : « Refaire » et « Rejouer la scène », boutons secondaires ; à venir et en cours : pas de scène à rejouer', async () => {
+    await open(doneProgress(lessons.slice(0, 2)));
+    for (const l of lessons.slice(0, 2)) {
+      expect(rowButtons(l)).toEqual([T.more.redo, T.more.replayScene]);
+      for (const b of row(l).querySelectorAll('button')) expect(b.classList.contains('bouton-secondaire')).toBe(true);
+    }
+    expect(T.more.replayScene).toBe('Rejouer la scène');
+    expect(rowButtons(lessons[2])).toEqual([T.more.doIt]);
+    expect(rowButtons(lessons[3])).toEqual([]);
+  });
+
+  it('« Rejouer la scène » ouvre la conversation de la scène de cette leçon', async () => {
     await open(doneProgress(lessons.slice(0, 3)));
-    const first = openedBy(2);
-    expect(convRow(first.id).dataset.etat).toBe('ouverte');
-    expect(convButtons(first.id)).toEqual([T.more.play]);
-    expect(convRow(first.id).querySelector('button')!.classList.contains('bouton-secondaire')).toBe(true);
-    expect(convRow(first.id).textContent).not.toContain(T.more.soon);
-    expect(convButtons(openedBy(4).id)).toEqual([]);
-    findButton(T.more.play).click();
-    expect(root.querySelector<HTMLElement>('main')!.dataset.conversation).toBe(first.id);
+    [...row(lessons[1]).querySelectorAll('button')].find((b) => b.textContent === T.more.replayScene)!.click();
+    expect(root.querySelector<HTMLElement>('main')!.dataset.conversation).toBe(scene(lessons[1]).id);
   });
 
-  it('faite : une coche, « Faite » et « Rejouer »', async () => {
-    const played = openedBy(2);
-    const p = doneProgress(lessons.slice(0, 5));
-    p.dialoguesDone = [played.id];
+  it('une petite coche quand la scène a déjà été jouée, lue par le lecteur d’écran', async () => {
+    const p = doneProgress(lessons.slice(0, 3));
+    p.dialoguesDone = [scene(lessons[2]).id];
     await open(p);
-    const r = convRow(played.id);
-    expect(r.dataset.etat).toBe('faite');
-    expect(r.querySelector('.lecon-etat')!.textContent).toBe(T.more.stateDone);
-    expect(r.querySelector('.lecon-etat svg')!.getAttribute('data-icone')).toBe('check');
-    expect(convButtons(played.id)).toEqual([T.more.replay]);
-    expect(convButtons(openedBy(4).id)).toEqual([T.more.play]);
-    findButton(T.more.replay).click();
-    expect(root.querySelector<HTMLElement>('main')!.dataset.conversation).toBe(played.id);
-  });
-
-  it('les trois états se lisent sans la couleur', async () => {
-    const p = doneProgress(lessons.slice(0, 5));
-    p.dialoguesDone = [openedBy(2).id];
-    await open(p);
-    // Le titre mis à part : le mot d'état et le bouton suffisent à distinguer les trois.
-    const states = [openedBy(2), openedBy(4), openedBy(7)].map((d) =>
-      [...convRow(d.id).querySelectorAll('.lecon-etat, button')].map((x) => x.textContent).join('|'),
-    );
-    expect(states.every((s) => s !== '')).toBe(true);
-    expect(new Set(states).size).toBe(3);
+    const played = sceneLine(lessons[2]).querySelector<HTMLElement>('.lecon-scene-jouee')!;
+    expect(played.getAttribute('role')).toBe('img');
+    expect(played.getAttribute('aria-label')).toBe(T.more.scenePlayed);
+    expect(played.querySelector('svg')!.getAttribute('data-icone')).toBe('check');
+    expect(sceneLine(lessons[0]).querySelector('.lecon-scene-jouee')).toBeNull();
+    expect(sceneLine(lessons[5]).querySelector('.lecon-scene-jouee')).toBeNull();
   });
 });
-
 describe('aller plus loin', () => {
   it('montre tous les thèmes et toutes leurs leçons, titres compris', async () => {
     await open();
@@ -250,7 +211,7 @@ describe('aller plus loin', () => {
 
   it('après la première leçon : elle a « Refaire » et la deuxième est en cours', async () => {
     await open(doneProgress([lessons[0]]));
-    expect(rowButtons(lessons[0])).toEqual([T.more.redo]);
+    expect(rowButtons(lessons[0])).toEqual([T.more.redo, T.more.replayScene]);
     expect(row(lessons[0]).dataset.etat).toBe('faite');
     expect(rowButtons(lessons[1])).toEqual([T.more.doIt]);
     expect(row(lessons[1]).dataset.etat).toBe('en-cours');
@@ -331,7 +292,7 @@ describe('aller plus loin', () => {
     const main = root.querySelector('main')!;
     const order = [...main.children].map((c) => c.className);
     expect(order.indexOf('bravo')).toBeLessThan(order.findIndex((c) => c.includes('carte')));
-    for (const l of lessons) expect(rowButtons(l)).toEqual([T.more.redo]);
+    for (const l of lessons) expect(rowButtons(l)).toEqual([T.more.redo, T.more.replayScene]);
     expect(root.textContent).not.toContain(T.more.soon);
   });
 

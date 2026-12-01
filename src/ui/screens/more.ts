@@ -1,6 +1,5 @@
 import { allLessons, THEMES } from '../../content';
-import { conversationsAfter } from '../../content/dialogues';
-import type { Dialogue } from '../../content/dialogues/types';
+import { sceneOf } from '../../content/dialogues';
 import type { Lesson, Theme } from '../../content/types';
 import { currentLesson, planLesson } from '../../core/session';
 import type { App, ScreenOf } from '../app';
@@ -18,12 +17,20 @@ function stateOf(app: App, lesson: Lesson, current: Lesson | null): State {
   return 'a-venir';
 }
 
+/**
+ * Une leçon : sa pastille, son titre, sa scène (le lieu et le titre, une petite bulle ; une coche quand elle a déjà
+ * été jouée) et son état. À venir : « Bientôt », sans bouton ; en cours : « Faire cette leçon » ; faite : « Refaire »
+ * et « Rejouer la scène », qui ouvre la conversation de sa scène.
+ */
 function lessonRow(app: App, lesson: Lesson, state: State): HTMLElement {
-  const open = () => app.go({ name: 'session', plan: planLesson(app.progress, lesson.id, app.rng) });
+  const open = () =>
+    app.go({ name: 'session', plan: planLesson(app.progress, lesson.id, app.rng, app.today()) });
   const label =
     state === 'faite' ? T.more.stateDone : state === 'en-cours' ? T.more.stateCurrent : T.more.soon;
   // Le rang de la leçon dans tout le programme, à partir de 1 ; une leçon faite montre une coche à la place.
   const rank = allLessons().findIndex((l) => l.id === lesson.id) + 1;
+  const scene = sceneOf(lesson.id);
+  const played = scene !== undefined && app.progress.dialoguesDone.includes(scene.id);
 
   return el('li', { class: `lecon lecon-${state}`, attrs: { 'data-lecon': lesson.id, 'data-etat': state } }, [
     el('div', { class: 'lecon-haut' }, [
@@ -32,48 +39,28 @@ function lessonRow(app: App, lesson: Lesson, state: State): HTMLElement {
       ]),
       el('div', { class: 'lecon-textes' }, [
         el('p', { class: 'lecon-titre', text: fr(lesson.title) }),
+        scene !== undefined &&
+          el('p', { class: 'lecon-scene' }, [
+            icon('bubble'),
+            el('span', { text: T.more.sceneLine(fr(scene.place), fr(scene.title)) }),
+            played &&
+              el('span', { class: 'lecon-scene-jouee', attrs: { role: 'img', 'aria-label': T.more.scenePlayed } }, [
+                icon('check'),
+              ]),
+          ]),
         el('p', { class: 'lecon-etat', text: label }),
       ]),
     ]),
-    state === 'faite' && button({ class: 'bouton bouton-secondaire', text: T.more.redo }, open),
+    state === 'faite' &&
+      el('div', { class: 'lecon-boutons' }, [
+        button({ class: 'bouton bouton-secondaire', text: T.more.redo }, open),
+        scene !== undefined &&
+          button({ class: 'bouton bouton-secondaire', text: T.more.replayScene }, () =>
+            app.go({ name: 'dialogue', id: scene.id }),
+          ),
+      ]),
     state === 'en-cours' && button({ class: 'bouton bouton-principal lecon-bouton', text: T.more.doIt }, open),
   ]);
-}
-
-type DialogueState = 'a-venir' | 'ouverte' | 'faite';
-
-/**
- * Une petite conversation, juste après la leçon qui l'ouvre : « Bientôt » tant que cette leçon n'est pas faite,
- * « Jouer » ensuite, une coche, « Faite » et « Rejouer » une fois jouée.
- */
-function dialogueRow(app: App, dialogue: Dialogue): HTMLElement {
-  const p = app.progress;
-  const state: DialogueState = p.dialoguesDone.includes(dialogue.id)
-    ? 'faite'
-    : p.lessonsDone.includes(dialogue.afterLesson)
-      ? 'ouverte'
-      : 'a-venir';
-  const open = () => app.go({ name: 'dialogue', id: dialogue.id });
-  const stateClass = state === 'faite' ? 'lecon-faite' : state === 'a-venir' ? 'lecon-a-venir' : 'conversation-ouverte';
-
-  return el(
-    'li',
-    { class: `lecon conversation-ligne ${stateClass}`, attrs: { 'data-conversation': dialogue.id, 'data-etat': state } },
-    [
-      el('div', { class: 'lecon-haut' }, [
-        el('span', { class: 'lecon-pastille', attrs: { 'aria-hidden': 'true' } }, [icon('bubble')]),
-        el('div', { class: 'lecon-textes' }, [
-          el('p', { class: 'conversation-mot', text: T.more.conversation }),
-          el('p', { class: 'lecon-titre', text: fr(dialogue.title) }),
-          state === 'a-venir' && el('p', { class: 'lecon-etat', text: T.more.soon }),
-          state === 'faite' &&
-            el('p', { class: 'lecon-etat' }, [icon('check'), el('span', { text: T.more.stateDone })]),
-        ]),
-      ]),
-      state === 'ouverte' && button({ class: 'bouton bouton-secondaire', text: T.more.play }, open),
-      state === 'faite' && button({ class: 'bouton bouton-secondaire', text: T.more.replay }, open),
-    ],
-  );
 }
 
 function themeSection(app: App, theme: Theme, current: Lesson | null): HTMLElement {
@@ -85,10 +72,7 @@ function themeSection(app: App, theme: Theme, current: Lesson | null): HTMLEleme
     el(
       'ul',
       { class: 'lecons' },
-      theme.lessons.flatMap((l, i) => [
-        lessonRow(app, l, states[i]),
-        ...conversationsAfter(l.id).map((d) => dialogueRow(app, d)),
-      ]),
+      theme.lessons.map((l, i) => lessonRow(app, l, states[i])),
     ),
   ]);
 }

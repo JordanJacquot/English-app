@@ -4,12 +4,13 @@ import type { App } from '../app';
 import { button, el } from '../dom';
 import { T } from '../texts';
 import { bubble, bubbleList, bubbleListen } from './bubbles';
-import { feedbackZone, markRight, say, showResult, skipLink, surtitle, type AutoNext } from './parts';
+import { feedbackZone, markRight, say, sayThen, showResult, skipLink, surtitle, type AutoNext } from './parts';
 
 /**
  * Répondre : la réplique de l'autre personne en bulle (dite à l'arrivée, traduite dessous), trois réponses en
  * anglais ; un appui en fait entendre une, « Valider » la choisit. Juste : sa réponse s'ajoute en bulle à droite, avec
- * sa traduction. Pas tout à fait : la bonne réponse et sa traduction dans le bandeau, sans nouvel essai.
+ * sa traduction, et la suite attend la fin de la réponse dite. Pas tout à fait : la bonne réponse et sa traduction dans
+ * le bandeau, sans nouvel essai.
  */
 export function render(
   app: App,
@@ -25,6 +26,8 @@ export function render(
   const zone = feedbackZone();
   let answered = false;
   let selected: string | null = null;
+  /** La réponse choisie en dernier, dite : après une bonne réponse, la suite attend qu'elle finisse. */
+  let speech: Promise<void> | undefined;
 
   const list = bubbleList(T.dialogue.conversation);
   list.append(bubble({ who: 'other', en: asked.en, fr: asked.fr }, bubbleListen(app, asked.en)));
@@ -41,7 +44,7 @@ export function render(
     selected = text;
     choices.forEach((b, i) => b.setAttribute('aria-pressed', String(card.choices[i] === text)));
     validate.disabled = false;
-    say(app, text);
+    speech = sayThen(app, text);
   }
 
   function confirm(): void {
@@ -57,7 +60,7 @@ export function render(
     skip.remove();
     if (correct) list.append(bubble({ who: 'you', en: right, fr: item.fr }));
     onAnswer(correct);
-    showResult(app, zone, correct, item, onNext, autoNext);
+    showResult(app, zone, correct, item, onNext, autoNext, correct ? speech : undefined);
   }
 
   root.append(

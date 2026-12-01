@@ -7,6 +7,7 @@ import {
   listenRow,
   markRight,
   say,
+  sayThen,
   showResult,
   skipLink,
   slowButton,
@@ -19,7 +20,8 @@ import {
 /**
  * Comprendre à l'oreille : une phrase entière, dite à l'arrivée et jamais écrite avant la réponse ; le gros bouton
  * pour la réentendre et la tortue ; trois phrases françaises, un appui répond. Après la réponse, la phrase anglaise
- * s'affiche au-dessus des choix.
+ * s'affiche au-dessus des choix, sur une ligne dont la place est gardée dès le début (les choix ne bougent pas) ;
+ * juste, elle est redite et la suite attend la fin de la phrase.
  */
 export function render(
   app: App,
@@ -35,7 +37,9 @@ export function render(
   const zone = feedbackZone();
   let answered = false;
 
-  const sound = wordCard([listenRow(soundButton(app, en, T.cards.listenAgain, true), slowButton(app, en))]);
+  // Ce qu'elle a entendu, écrit seulement après la réponse ; la ligne est là, vide, dès le début.
+  const heard = el('p', { class: 'phrase-entendue', attrs: { lang: 'en' } });
+  const sound = wordCard([heard, listenRow(soundButton(app, en, T.cards.listenAgain, true), slowButton(app, en))]);
   const choices = card.choices.map((text) => button({ class: 'bouton choix', text: fr(text) }, () => confirm(text)));
   const skip = skipLink(root);
 
@@ -49,11 +53,12 @@ export function render(
       else if (card.choices[i] === text) b.classList.add('etat-faux');
     });
     skip.remove();
-    // Ce qu'elle a entendu, enfin écrit.
-    sound.prepend(el('p', { class: 'phrase-entendue', text: en, attrs: { lang: 'en' } }));
+    heard.textContent = en;
     onAnswer(correct);
-    // Pas tout à fait : showResult montre le bon français et redit la phrase.
-    showResult(app, zone, correct, { ...item, en, fr: right }, onNext, autoNext);
+    // Juste : la phrase est redite ici, et la séance la laisse finir ; pas tout à fait, showResult montre le bon
+    // français et redit la phrase.
+    const speech = correct ? sayThen(app, en) : undefined;
+    showResult(app, zone, correct, { ...item, en, fr: right }, onNext, autoNext, speech);
   }
 
   root.append(surtitle(T.cards.titles.hear), sound, el('div', { class: 'reponses' }, choices), skip, zone);

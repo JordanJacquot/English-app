@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { THEMES, allLessons } from '../../src/content/index';
 import {
   DIALOGUES,
-  conversationsAfter,
   dialoguesAfter,
   findDialogue,
   sceneOf,
@@ -152,12 +151,6 @@ describe('recherche des scènes', () => {
     expect(sceneOf('inconnue')).toBeUndefined();
   });
 
-  it('conversationsAfter ne rend que les douze conversations d\'avant les scènes (leçons 3 et 5)', () => {
-    expect(conversationsAfter('t1-l3').map((dialogue) => dialogue.id)).toEqual(['t1-d1']);
-    expect(conversationsAfter('t6-l5').map((dialogue) => dialogue.id)).toEqual(['t6-d2']);
-    expect(conversationsAfter('t1-l1')).toEqual([]);
-    expect(allLessons().flatMap((lesson) => conversationsAfter(lesson.id))).toHaveLength(12);
-  });
 
   it('findDialogue retrouve une conversation, ou rend undefined', () => {
     for (const dialogue of DIALOGUES) expect(findDialogue(dialogue.id)).toBe(dialogue);

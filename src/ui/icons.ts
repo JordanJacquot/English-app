@@ -25,7 +25,8 @@ export type IconName =
   | 'rotate'
   | 'bubble'
   | 'tiles'
-  | 'bubbles';
+  | 'bubbles'
+  | 'chart';
 
 type Shape = ['path' | 'circle' | 'rect', Record<string, string>];
 
@@ -111,7 +112,6 @@ const ICONS: Record<IconName, { stroke?: number; shapes: Shape[] }> = {
       line('M18 9l2.5 2 1.8-2.6'),
     ],
   },
-  // Une bulle de conversation, avec sa petite pointe en bas à gauche et deux lignes de texte.
   // Fabriquer la phrase : trois étiquettes de mots posées sur une ligne, une quatrième au-dessus.
   tiles: {
     shapes: [
@@ -129,7 +129,10 @@ const ICONS: Record<IconName, { stroke?: number; shapes: Shape[] }> = {
       line('M11 12.5h10a1.5 1.5 0 0 1 1.5 1.5v4.5a1.5 1.5 0 0 1-1.5 1.5h-.5v3l-3.5-3H11a1.5 1.5 0 0 1-1.5-1.5V14a1.5 1.5 0 0 1 1.5-1.5z'),
     ],
   },
+  // Une bulle de conversation, avec sa petite pointe en bas à gauche et deux lignes de texte.
   bubble: { shapes: [line('M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z'), line('M7.5 9h9M7.5 12.5h6')] },
+  // Progrès : une courbe qui monte, posée sur un coin d'axes.
+  chart: { shapes: [line('M4 4v16h16'), line('M7.5 15.5l3.5-4 3 2.5 5-6.5'), line('M15.5 7.5H19V11')] },
 };
 
 function setAll(node: Element, attrs: Record<string, string>): void {

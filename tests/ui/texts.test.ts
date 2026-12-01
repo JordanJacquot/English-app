@@ -47,7 +47,7 @@ describe('textes', () => {
     expect(bad).toEqual([]);
     expect(T.intro.games.truefalse.text).toContain('« Vrai »');
     expect(T.intro.games.truefalse.text).toContain('« Faux »');
-    expect(T.words.listenTo('Hello')).toBe('Écouter « Hello »');
+    expect(T.progress.listenTo('Hello')).toBe('Écouter « Hello »');
   });
 
   it('fr() colle « ? », « ! », « : » et « ; » au mot précédent par une espace insécable', () => {
@@ -77,6 +77,13 @@ describe('textes', () => {
     expect(T.home.lessonOf(3, 30)).toBe('Leçon 3 sur 30');
     expect(T.done.discovered(1)).toBe('mot découvert');
     expect(T.done.discovered(5)).toBe('mots découverts');
+    expect(T.progress.goodLabel(1)).toBe('bien retenu');
+    expect(T.progress.goodLabel(3)).toBe('bien retenus');
+    expect(T.progress.scenes(1, 30)).toBe('1 situation jouée sur 30');
+    expect(T.progress.scenes(4, 30)).toBe('4 situations jouées sur 30');
+    expect(T.progress.visits(1)).toBe('Tu es venue 1 jour ce mois-ci');
+    expect(T.progress.visits(12)).toBe('Tu es venue 12 jours ce mois-ci');
+    expect(T.progress.showAll(1)).toBe('Voir tous mes mots (1)');
   });
 
   it('aucun émoji ni pictogramme dans les textes (leur dessin change selon le téléphone)', () => {

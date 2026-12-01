@@ -10,6 +10,25 @@ export function pick(list: readonly string[], rng: Rng): string {
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
+/** Les mois, pour l'écran « Progrès » (jamais la date du téléphone : le même texte partout). */
+const MONTHS = [
+  'janvier',
+  'février',
+  'mars',
+  'avril',
+  'mai',
+  'juin',
+  'juillet',
+  'août',
+  'septembre',
+  'octobre',
+  'novembre',
+  'décembre',
+] as const;
+
+const monthName = (month: number): string => MONTHS[month] ?? MONTHS[0];
+const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
 export const T = {
   common: {
     back: 'Retour',
@@ -20,7 +39,7 @@ export const T = {
   home: {
     hello: 'Bonjour !',
     ready: "Prête pour l'anglais ?",
-    /** Phrase complète, reprise par « Mes mots ». */
+    /** Phrase complète, reprise par « Progrès ». */
     learned: (n: number): string => `Tu as appris ${plural(n, 'mot', 'mots')}`,
     /** Libellés des tuiles, sous le grand chiffre. */
     learnedLabel: (n: number): string => (n === 1 ? 'mot appris' : 'mots appris'),
@@ -29,6 +48,9 @@ export const T = {
     today: 'Séance du jour',
     fresh: (n: number): string => plural(n, 'nouveau mot', 'nouveaux mots'),
     toReview: (n: number): string => plural(n, 'mot à revoir', 'mots à revoir'),
+    /** Lignes en plus, seulement quand la séance en contient, chacune avec une petite icône. */
+    withScene: 'une scène à écouter',
+    withGame: 'un jeu',
     /** Séance de révision libre, quand il n'y a plus rien de nouveau ni rien à revoir. */
     reviewAll: 'Révision de tes mots',
     doneToday: "Bravo, c'est fait pour aujourd'hui !",
@@ -77,10 +99,11 @@ export const T = {
     /** Étiquettes d'état (aussi lues par le lecteur d'écran). */
     stateDone: 'Faite',
     stateCurrent: 'En cours',
-    /** Ligne d'une petite conversation, après les leçons 3 et 5 de chaque thème. */
-    conversation: 'Conversation',
-    play: 'Jouer',
-    replay: 'Rejouer',
+    /** Sous le titre d'une leçon : le lieu et le titre de sa scène. */
+    sceneLine: (place: string, title: string): string => `${place} : ${title}`,
+    /** Une leçon faite : rejouer sa scène (la conversation) ; la coche quand elle a déjà été jouée. */
+    replayScene: 'Rejouer la scène',
+    scenePlayed: 'Scène déjà jouée',
     /** Quand tout le programme est fini. */
     programDone: 'Bravo, tu as fait toutes les leçons ! Tu peux en refaire autant que tu veux.',
   },
@@ -90,14 +113,52 @@ export const T = {
     label: 'Menu',
     home: 'Accueil',
     more: 'Parcours',
-    words: 'Mes mots',
+    progress: 'Progrès',
     settings: 'Réglages',
   },
 
-  words: {
-    title: 'Mes mots',
-    /** Liste vide : accueil chaleureux, qui renvoie vers le gros bouton. */
-    empty: "Tu n'as pas encore appris de mots. Touche le gros bouton ci-dessous pour commencer, ils viendront ici.",
+  /** L'écran « Progrès » : ce qu'elle sait, ce qui lui réussit, ce qui résiste encore. Ni note, ni pourcentage. */
+  progress: {
+    title: 'Progrès',
+    /** Rien d'appris encore : accueil chaleureux, qui renvoie vers le gros bouton. */
+    empty: 'Ici, tu verras tout ce que tu apprends. Touche le gros bouton ci-dessous pour commencer ta première séance.',
+    where: "Où j'en suis",
+    /** Libellés des trois tuiles, sous le grand chiffre. */
+    goodLabel: (n: number): string => (n <= 1 ? 'bien retenu' : 'bien retenus'),
+    currentLabel: 'en cours',
+    difficultLabel: 'à revoir encore',
+    /** Les scènes rejouées (conversations faites), sur toutes les scènes du programme. */
+    scenes: (n: number, total: number): string =>
+      `${n} ${n <= 1 ? 'situation jouée' : 'situations jouées'} sur ${total}`,
+    strengths: 'Mes points forts',
+    skills: {
+      ecoute: "Comprendre à l'oreille",
+      lecture: "Comprendre à l'écrit",
+      ecriture: 'Écrire',
+      parole: 'Parler',
+    },
+    /** Le mot de chaque niveau de jauge, de 0 (pas encore essayé) à 5. */
+    levels: ['Pas encore essayé', 'Ça commence', 'Ça vient', 'Bien', 'Très bien', 'Excellent'],
+    /** Texte de la jauge pour le lecteur d'écran : « Comprendre à l'oreille : bien ». */
+    gauge: (skill: string, word: string): string => `${skill} : ${String(word).toLowerCase()}`,
+    /** « Parler » quand les cartes où l'on parle sont coupées dans les réglages. */
+    speakOff: 'Désactivé dans les réglages',
+    difficult: 'Mes mots à revoir encore',
+    difficultHint: "Ces mots demandent encore un peu d'entraînement. Ils reviennent plus souvent, en douceur.",
+    reviewNow: 'Les revoir maintenant',
+    month: 'Mon mois',
+    /** « Décembre 2026 » : le mois avec une majuscule, puis l'année. */
+    monthTitle: (month: number, year = 2026): string => `${capital(monthName(month))} ${year}`,
+    months: MONTHS,
+    /** Initiales des jours, du lundi au dimanche. */
+    weekdays: ['L', 'M', 'M', 'J', 'V', 'S', 'D'],
+    /** Un jour de la grille, lu par le lecteur d'écran ; et un jour où elle est venue. */
+    day: (day: number, month = 0): string => `${day} ${monthName(month)}`,
+    dayVisited: (day: number, month = 0): string => `${day} ${monthName(month)}, venue`,
+    visits: (n: number): string => `Tu es venue ${plural(n, 'jour', 'jours')} ce mois-ci`,
+    allWords: 'Tous mes mots',
+    showAll: (n: number): string => `Voir tous mes mots (${n})`,
+    hideAll: 'Cacher la liste',
     /** Étiquette du bouton d'écoute d'une ligne (lue par le lecteur d'écran). */
     listenTo: (en: string): string => `Écouter « ${en} »`,
   },
@@ -274,8 +335,8 @@ export const T = {
     programDone: 'Tu as découvert tous les mots du programme ! Tu peux continuer à les revoir quand tu veux.',
     continue: 'Continuer',
     stop: "C'est bon pour aujourd'hui",
-    /** Carte proposée quand la séance vient de finir une leçon qui ouvre une conversation. */
-    dialogue: 'Une petite conversation',
+    /** Carte proposée quand la séance vient de finir une leçon dont la scène n'a pas encore été jouée. */
+    scene: 'Rejoue la scène',
     play: 'Jouer',
     listenTo: (en: string): string => `Écouter « ${en} »`,
   },

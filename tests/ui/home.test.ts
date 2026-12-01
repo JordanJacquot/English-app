@@ -137,13 +137,13 @@ describe('accueil', () => {
     expect(screen.plan.cards.length).toBeGreaterThan(0);
   });
 
-  it('les onglets « Parcours », « Mes mots » et « Réglages » mènent à leur écran', async () => {
+  it('les onglets « Parcours », « Progrès » et « Réglages » mènent à leur écran', async () => {
     const app = await start();
     const go = vi.spyOn(app, 'go').mockImplementation(() => {});
     button(T.tabs.more).click();
-    button(T.tabs.words).click();
+    button(T.tabs.progress).click();
     button(T.tabs.settings).click();
-    expect(go.mock.calls.map((c) => c[0].name)).toEqual(['more', 'words', 'settings']);
+    expect(go.mock.calls.map((c) => c[0].name)).toEqual(['more', 'progress', 'settings']);
     // Plus de liens en double hors de la barre d'onglets.
     expect(root.textContent).not.toContain('Aller plus loin');
     expect(root.querySelectorAll('main button').length).toBe(2); // le bouton jour / nuit et « Commencer »
@@ -195,6 +195,12 @@ describe('annonce de la séance du jour', () => {
       if (preview.review > 0) expect(text).toContain(T.home.toReview(preview.review));
       else expect(text).not.toContain('à revoir');
     }
+    // La scène à écouter et le jeu, seulement quand la séance en contient, chacun sur sa ligne avec une petite icône.
+    const extras = [...card.querySelectorAll('.seance-extra')];
+    expect(extras.map((e) => e.textContent)).toEqual(
+      [preview.scene && T.home.withScene, preview.game && T.home.withGame].filter((t) => typeof t === 'string'),
+    );
+    for (const e of extras) expect(e.querySelector('svg')).not.toBeNull();
 
     const before = app.progress;
     const go = vi.spyOn(app, 'go').mockImplementation(() => {});
@@ -221,8 +227,21 @@ describe('annonce de la séance du jour', () => {
     expect(previews.some((p) => p.kind === 'review')).toBe(true);
     expect(previews.some((p) => p.kind === 'daily' && p.fresh > 0 && p.review > 0)).toBe(true);
     expect(previews.some((p) => p.kind === 'daily' && p.fresh > 0 && p.review === 0)).toBe(true);
+    // Avec et sans scène ; un jeu (chaque séance du jour en a un, dès 4 mots, ceux du jour compris).
+    expect(previews.some((p) => p.scene)).toBe(true);
+    expect(previews.some((p) => !p.scene)).toBe(true);
+    expect(previews.some((p) => p.game)).toBe(true);
   });
 
+  it('les mots simples de l’annonce : une scène à écouter, un jeu', async () => {
+    expect(T.home.withScene).toBe('une scène à écouter');
+    expect(T.home.withGame).toBe('un jeu');
+    await start();
+    const card = root.querySelector<HTMLElement>('.seance-du-jour')!;
+    // Première séance : la scène de la première leçon, puis un jeu.
+    expect([...card.querySelectorAll('.seance-extra')].map((e) => e.textContent)).toEqual([T.home.withScene, T.home.withGame]);
+    expect([...card.querySelectorAll('.seance-extra svg')].map((s) => s.getAttribute('data-icone'))).toEqual(['bubble', 'memory']);
+  });
   it('la leçon en cours : son titre, son rang et sa progression', async () => {
     const half = Math.ceil(lessons[0].items.length / 2);
     await start(seen(lessons[0].items.slice(0, half), '2026-12-10'));
@@ -246,8 +265,8 @@ describe('annonce de la séance du jour', () => {
 describe('navigation', () => {
   it("un écran secondaire propose de revenir à l'accueil par la barre d'onglets, sans bouton « Retour »", async () => {
     const app = await start();
-    app.go({ name: 'words' });
-    expect(root.querySelector('h1')?.textContent).toBe(T.words.title);
+    app.go({ name: 'progress' });
+    expect(root.querySelector('h1')?.textContent).toBe(T.progress.title);
     expect(buttons().some((b) => b.textContent === 'Retour')).toBe(false);
     button('Accueil').click();
     expect(mainButton().textContent).toContain('Commencer');
@@ -260,12 +279,12 @@ describe('navigation', () => {
     app.back();
     expect(mainButton()).toBeTruthy();
 
-    app.go({ name: 'words' });
+    app.go({ name: 'progress' });
     const hook = vi.fn();
     app.onBack = hook;
     app.back();
     expect(hook).toHaveBeenCalledTimes(1);
-    expect(root.querySelector('h1')?.textContent).toBe(T.words.title);
+    expect(root.querySelector('h1')?.textContent).toBe(T.progress.title);
 
     app.go({ name: 'home' });
     expect(app.onBack).toBeNull();
