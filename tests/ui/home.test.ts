@@ -120,10 +120,10 @@ describe('accueil', () => {
 });
 
 describe('navigation', () => {
-  it("un écran pas encore construit propose de revenir à l'accueil", async () => {
+  it("un écran secondaire propose de revenir à l'accueil", async () => {
     const app = await start();
     app.go({ name: 'words' });
-    expect(root.querySelector('.bouton-principal')).toBeNull();
+    expect(root.querySelector('h1')?.textContent).toBe(T.words.title);
     button('Retour').click();
     expect(mainButton().textContent).toContain('Commencer');
   });
@@ -140,7 +140,7 @@ describe('navigation', () => {
     app.onBack = hook;
     app.back();
     expect(hook).toHaveBeenCalledTimes(1);
-    expect(root.querySelector('.bouton-principal')).toBeNull();
+    expect(root.querySelector('h1')?.textContent).toBe(T.words.title);
 
     app.go({ name: 'home' });
     expect(app.onBack).toBeNull();

@@ -1,8 +1,8 @@
 import { currentLesson, planDaily, planLesson, type SessionPlan } from '../../core/session';
 import type { App, ScreenOf } from '../app';
-import { button, el, fr } from '../dom';
+import { button, el } from '../dom';
 import { pick, T } from '../texts';
-import { listenButton } from '../cards/parts';
+import { wordLine } from '../cards/parts';
 
 /** La séance que « Continuer » ouvrirait : la leçon suivante après une leçon, sinon une séance du jour. */
 function nextPlan(app: App, done: SessionPlan): SessionPlan {
@@ -24,15 +24,7 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'done'>): v
       el(
         'ul',
         { class: 'nouveautes' },
-        newItems.map((item) =>
-          el('li', { class: 'nouveaute' }, [
-            el('div', { class: 'nouveaute-textes' }, [
-              el('p', { class: 'nouveaute-en', text: item.en, attrs: { lang: 'en' } }),
-              el('p', { class: 'aide', text: fr(item.fr) }),
-            ]),
-            listenButton(app, item.en, T.done.listenTo(item.en), true),
-          ]),
-        ),
+        newItems.map((item) => wordLine(app, item, T.done.listenTo(item.en))),
       ),
     ]);
 

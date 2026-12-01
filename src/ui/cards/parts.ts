@@ -24,6 +24,17 @@ export function listenButton(app: App, text: string, label: string = T.cards.lis
   );
 }
 
+/** Une ligne de liste : l'anglais, le français dessous, et le bouton pour écouter. */
+export function wordLine(app: App, item: Item, listenLabel: string): HTMLElement {
+  return el('li', { class: 'nouveaute' }, [
+    el('div', { class: 'nouveaute-textes' }, [
+      el('p', { class: 'nouveaute-en', text: item.en, attrs: { lang: 'en' } }),
+      el('p', { class: 'aide', text: fr(item.fr) }),
+    ]),
+    listenButton(app, item.en, listenLabel, true),
+  ]);
+}
+
 /** Bouton tortue : toujours lent. */
 export function slowButton(app: App, text: string): HTMLButtonElement {
   return button(

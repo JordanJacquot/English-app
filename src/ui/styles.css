@@ -49,6 +49,7 @@
 
   Fin de séance (écran .fin) :
     .nouveautes, .nouveaute, .nouveaute-textes, .nouveaute-en   la liste de ce qu'elle a découvert
+    (aussi utilisée par « Mes mots », écran .mots, avec .mots-lecon pour le titre d'une leçon)
 */
 
 :root {
@@ -606,4 +607,20 @@ p {
 
 .lecon-a-venir .lecon-titre {
   font-weight: 400;
+}
+
+/* Mes mots (écran .mots) */
+
+.mots-lecon-bloc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-3);
+  margin-top: var(--espace-3);
+}
+
+.mots-lecon {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--texte-doux);
 }

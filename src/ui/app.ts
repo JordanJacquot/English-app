@@ -5,13 +5,12 @@ import { loadProgress, saveProgress, type KeyValueStore, type Progress, type Set
 import type { SessionPlan } from '../core/session';
 import { exitApp, onBackButton } from '../platform/back';
 import type { Voice } from '../platform/voice';
-import { button, el } from './dom';
-import { T } from './texts';
 import * as done from './screens/done';
 import * as home from './screens/home';
 import * as more from './screens/more';
 import * as session from './screens/session';
 import * as settings from './screens/settings';
+import * as words from './screens/words';
 
 export interface App {
   progress: Progress;
@@ -45,23 +44,13 @@ export type ScreenOf<N extends ScreenName> = Extract<Screen, { name: N }>;
 /** Ce qu'exporte chaque module d'écran. */
 export type RenderScreen<N extends ScreenName> = (app: App, root: HTMLElement, screen: ScreenOf<N>) => void;
 
-/** Écran provisoire des parties pas encore construites (retiré par les tâches suivantes). */
-function renderSoon(app: App, root: HTMLElement): void {
-  root.append(
-    el('main', { class: 'ecran' }, [
-      el('p', { class: 'texte', text: T.soon.text }),
-      button({ class: 'bouton bouton-secondaire', text: T.common.back }, () => app.go({ name: 'home' })),
-    ]),
-  );
-}
-
 /** Un écran par nom : pour brancher un écran, importer son module et remplacer sa ligne. */
 const SCREENS: { [N in ScreenName]: RenderScreen<N> } = {
   home: home.render,
   session: session.render,
   done: done.render,
   more: more.render,
-  words: renderSoon,
+  words: words.render,
   settings: settings.render,
 };
 

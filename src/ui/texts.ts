@@ -65,9 +65,12 @@ export const T = {
     check: '✓',
   },
 
-  /** Écran provisoire des parties pas encore construites. */
-  soon: {
-    text: 'Cette partie arrive bientôt.',
+  words: {
+    title: 'Mes mots',
+    /** Liste vide : accueil chaleureux, qui renvoie vers le gros bouton. */
+    empty: "Tu n'as pas encore appris de mots. Touche le gros bouton ci-dessous pour commencer, ils viendront ici.",
+    /** Étiquette du bouton d'écoute d'une ligne (lue par le lecteur d'écran). */
+    listenTo: (en: string): string => `Écouter « ${en} »`,
   },
 
   session: {
