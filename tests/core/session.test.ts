@@ -1,0 +1,307 @@
+import { describe, expect, it } from 'vitest';
+import {
+  MAX_NEW,
+  MAX_REVIEW,
+  MAX_SPEAK,
+  PLANNED_CARDS,
+  currentLesson,
+  dueItems,
+  planDaily,
+  planLesson,
+  type Card,
+  type CardType,
+} from '../../src/core/session';
+import { allLessons } from '../../src/content';
+import type { Item, Lesson } from '../../src/content/types';
+import { addDays, type Day } from '../../src/core/dates';
+import { emptyProgress, type Progress } from '../../src/core/progress';
+import type { ItemState } from '../../src/core/srs';
+import { seeded } from '../helpers/rng';
+
+const today: Day = '2026-12-01';
+const lessons = allLessons();
+const programItems: Item[] = lessons.flatMap((l) => l.items);
+
+const count = (cards: Card[], type: CardType): number => cards.filter((c) => c.type === type).length;
+const ids = (cards: Card[]): string[] => cards.map((c) => c.item.id);
+
+function state(level: ItemState['level'], due: Day): ItemState {
+  return { level, due, known: false };
+}
+
+/** Les leçons du début du programme, prises jusqu'à avoir au moins n éléments. */
+function firstLessonsWith(n: number): Lesson[] {
+  const out: Lesson[] = [];
+  let total = 0;
+  for (const l of lessons) {
+    if (total >= n) break;
+    out.push(l);
+    total += l.items.length;
+  }
+  return out;
+}
+
+/** Tout le programme appris, leçons finies, à échéance dans le futur. */
+function finishedProgress(): Progress {
+  const p = emptyProgress();
+  programItems.forEach((item, i) => {
+    p.items[item.id] = state(2, addDays(today, 1 + (i % 9)));
+  });
+  p.lessonsDone = lessons.map((l) => l.id);
+  return p;
+}
+
+describe('leçon en cours', () => {
+  it('la première leçon sur une progression vide', () => {
+    expect(currentLesson(emptyProgress())?.id).toBe(lessons[0].id);
+  });
+
+  it('la première leçon absente des leçons faites', () => {
+    const p = emptyProgress();
+    p.lessonsDone = [lessons[0].id];
+    expect(currentLesson(p)?.id).toBe(lessons[1].id);
+  });
+
+  it('rien quand tout est fini', () => {
+    expect(currentLesson(finishedProgress())).toBeNull();
+  });
+});
+
+describe('éléments à revoir', () => {
+  it("échéance la plus ancienne d'abord, puis ordre du programme", () => {
+    const p = emptyProgress();
+    const [a, b, c, d] = programItems;
+    p.items[d.id] = state(1, addDays(today, -3));
+    p.items[c.id] = state(1, addDays(today, -1));
+    p.items[b.id] = state(1, addDays(today, -3));
+    p.items[a.id] = state(1, addDays(today, 2));
+    expect(dueItems(p, today).map((i) => i.id)).toEqual([b.id, d.id, c.id]);
+  });
+
+  it("compte l'échéance du jour même et ignore un identifiant inconnu", () => {
+    const p = emptyProgress();
+    p.items[programItems[0].id] = state(1, today);
+    p.items['inconnu'] = state(1, addDays(today, -5));
+    expect(dueItems(p, today).map((i) => i.id)).toEqual([programItems[0].id]);
+  });
+});
+
+describe('séance du jour', () => {
+  it('progression vide : 4 découvertes, 4 reconnaître, 4 écouter, 2 parler, sur les 4 premiers éléments', () => {
+    const plan = planDaily(emptyProgress(), today, seeded(1));
+    const first4 = lessons[0].items.slice(0, 4).map((i) => i.id);
+    expect(plan.kind).toBe('daily');
+    expect(plan.scored).toBe(true);
+    expect(plan.lessonId).toBe(lessons[0].id);
+    expect(plan.cards.map((c) => c.type)).toEqual([
+      ...Array(4).fill('discover'),
+      ...Array(4).fill('recognize'),
+      ...Array(4).fill('listen'),
+      ...Array(2).fill('speak'),
+    ]);
+    expect(ids(plan.cards)).toEqual([...first4, ...first4, ...first4, ...first4.slice(0, 2)]);
+  });
+
+  it('sans le micro, aucune carte parler', () => {
+    const p = emptyProgress();
+    p.settings.speakCards = false;
+    const plan = planDaily(p, today, seeded(1));
+    expect(count(plan.cards, 'speak')).toBe(0);
+    expect(plan.cards).toHaveLength(12);
+  });
+
+  it('les choix : 3 traductions pour reconnaître et écouter, aucun pour découvrir et parler', () => {
+    const plan = planDaily(emptyProgress(), today, seeded(1));
+    for (const card of plan.cards) {
+      if (card.type === 'recognize' || card.type === 'listen') {
+        expect(card.choices).toHaveLength(3);
+        expect(card.choices).toContain(card.item.fr);
+      } else {
+        expect(card.choices).toEqual([]);
+      }
+    }
+  });
+
+  it('12 éléments à échéance : 8 révisions les plus anciennes, puis 4 nouveautés à 2 cartes', () => {
+    const learned = firstLessonsWith(12);
+    const p = emptyProgress();
+    p.lessonsDone = learned.map((l) => l.id);
+    const learnedItems = learned.flatMap((l) => l.items);
+    learnedItems.forEach((item, i) => {
+      // Les 12 premiers à échéance, de plus en plus récente ; les autres pas encore.
+      p.items[item.id] = state(1, i < 12 ? addDays(today, -20 + i) : addDays(today, 3));
+    });
+    const next = currentLesson(p)!;
+    expect(next.items.length).toBeGreaterThanOrEqual(MAX_NEW);
+
+    const plan = planDaily(p, today, seeded(1));
+    const reviews = plan.cards.slice(0, MAX_REVIEW);
+    expect(ids(reviews)).toEqual(learnedItems.slice(0, 8).map((i) => i.id));
+    expect(reviews.every((c) => c.type === 'recognize')).toBe(true);
+
+    const rest = plan.cards.slice(MAX_REVIEW).filter((c) => c.type !== 'speak');
+    const new4 = next.items.slice(0, 4).map((i) => i.id);
+    expect(rest.map((c) => c.type)).toEqual([...Array(4).fill('discover'), ...Array(4).fill('recognize')]);
+    expect(ids(rest)).toEqual([...new4, ...new4]);
+    expect(plan.cards.filter((c) => c.type !== 'speak')).toHaveLength(PLANNED_CARDS);
+    expect(count(plan.cards, 'speak')).toBe(MAX_SPEAK);
+  });
+
+  it("60 jours d'absence avec tout à échéance : toujours 8 révisions, les plus anciennes d'abord", () => {
+    const start: Day = '2026-09-01';
+    const p = emptyProgress();
+    p.lessonsDone = lessons.map((l) => l.id);
+    programItems.forEach((item, i) => {
+      // Échéances mélangées, toutes passées de plus d'un mois au retour.
+      p.items[item.id] = state(((i % 5) + 1) as ItemState['level'], addDays(start, (i * 7) % 23));
+    });
+    const back = addDays(start, 60);
+    const due = dueItems(p, back);
+    expect(due.length).toBe(programItems.length);
+    expect(due.length).toBeGreaterThanOrEqual(30);
+
+    const plan = planDaily(p, back, seeded(1));
+    expect(plan.kind).toBe('daily');
+    expect(plan.cards).toHaveLength(MAX_REVIEW);
+    expect(ids(plan.cards)).toEqual(due.slice(0, MAX_REVIEW).map((i) => i.id));
+    const dues = plan.cards.map((c) => p.items[c.item.id].due);
+    expect([...dues].sort()).toEqual(dues);
+    const oldest = [...programItems.map((i) => p.items[i.id].due)].sort().slice(0, MAX_REVIEW);
+    expect(dues).toEqual(oldest);
+  });
+
+  it('date reculée : aucune révision, pas d\'erreur', () => {
+    const p = emptyProgress();
+    const firstLesson = lessons[0];
+    for (const item of firstLesson.items) p.items[item.id] = state(1, '2026-12-11');
+    p.lessonsDone = [firstLesson.id];
+    const plan = planDaily(p, today, seeded(1));
+    expect(count(plan.cards, 'recognize')).toBe(MAX_NEW);
+    expect(plan.cards.every((c) => !p.items[c.item.id])).toBe(true);
+    expect(plan.lessonId).toBe(lessons[1].id);
+  });
+
+  it('leçon en cours à moitié vue : les nouveautés reprennent au premier élément non vu', () => {
+    const lesson = lessons[0];
+    const half = Math.floor(lesson.items.length / 2);
+    const p = emptyProgress();
+    for (const item of lesson.items.slice(0, half)) p.items[item.id] = state(1, addDays(today, 2));
+    const plan = planDaily(p, today, seeded(1));
+    const expected = lesson.items.slice(half, half + MAX_NEW).map((i) => i.id);
+    expect(ids(plan.cards.filter((c) => c.type === 'discover'))).toEqual(expected);
+  });
+
+  it('une seule nouveauté possible quand il ne reste rien à voir dans la leçon en cours', () => {
+    const lesson = lessons[0];
+    const p = emptyProgress();
+    for (const item of lesson.items.slice(0, -1)) p.items[item.id] = state(1, addDays(today, 2));
+    const plan = planDaily(p, today, seeded(1));
+    expect(ids(plan.cards.filter((c) => c.type === 'discover'))).toEqual([lesson.items.at(-1)!.id]);
+  });
+
+  it('une carte de révision selon le niveau, et ranger les mots pour une phrase de niveau 3 ou plus', () => {
+    const word = programItems.find((i) => i.kind === 'word')!;
+    const phrase = programItems.find((i) => i.kind === 'phrase')!;
+    const expectations: [Item, ItemState['level'], CardType][] = [
+      [word, 1, 'recognize'],
+      [word, 2, 'recognize'],
+      [word, 3, 'listen'],
+      [word, 4, 'translate'],
+      [word, 5, 'translate'],
+      [phrase, 1, 'recognize'],
+      [phrase, 2, 'recognize'],
+      [phrase, 3, 'order'],
+      [phrase, 4, 'order'],
+      [phrase, 5, 'order'],
+    ];
+    for (const [item, level, type] of expectations) {
+      const p = emptyProgress();
+      p.items[item.id] = state(level, today);
+      const card = planDaily(p, today, seeded(1)).cards[0];
+      expect(card.item.id).toBe(item.id);
+      expect(card.type).toBe(type);
+      if (type === 'translate') {
+        expect(card.choices).toHaveLength(3);
+        expect(card.choices).toContain(item.en);
+      } else if (type === 'order') {
+        expect(card.choices).toEqual([]);
+      } else {
+        expect(card.choices).toContain(item.fr);
+      }
+    }
+  });
+
+  it('programme fini, rien à échéance : séance de révision libre, non notée, 8 cartes', () => {
+    const p = finishedProgress();
+    const plan = planDaily(p, today, seeded(1));
+    expect(plan.kind).toBe('review');
+    expect(plan.scored).toBe(false);
+    expect(plan.lessonId).toBeNull();
+    expect(plan.cards).toHaveLength(8);
+    expect(plan.cards.every((c) => c.type === 'recognize')).toBe(true);
+    const dues = plan.cards.map((c) => p.items[c.item.id].due);
+    const nearest = programItems.map((i) => p.items[i.id].due).sort().slice(0, 8);
+    expect(dues).toEqual(nearest);
+  });
+
+  it('programme fini mais des éléments à échéance : séance du jour avec révisions seules', () => {
+    const p = finishedProgress();
+    p.items[programItems[3].id] = state(4, today);
+    const plan = planDaily(p, today, seeded(1));
+    expect(plan.kind).toBe('daily');
+    expect(plan.scored).toBe(true);
+    expect(ids(plan.cards)).toEqual([programItems[3].id]);
+  });
+
+  it('même séance à graine égale', () => {
+    const a = planDaily(emptyProgress(), today, seeded(9));
+    const b = planDaily(emptyProgress(), today, seeded(9));
+    expect(a).toEqual(b);
+  });
+});
+
+describe('refaire ou faire une leçon', () => {
+  it('la leçon en cours sur une progression vide : tous les éléments, notée', () => {
+    const lesson = lessons[0];
+    const plan = planLesson(emptyProgress(), lesson.id, seeded(1));
+    const all = lesson.items.map((i) => i.id);
+    expect(plan.kind).toBe('lesson');
+    expect(plan.scored).toBe(true);
+    expect(plan.lessonId).toBe(lesson.id);
+    const n = lesson.items.length;
+    expect(ids(plan.cards.slice(0, n))).toEqual(all);
+    expect(plan.cards.slice(0, n).every((c) => c.type === 'discover')).toBe(true);
+    expect(ids(plan.cards.slice(n, 2 * n))).toEqual(all);
+    expect(plan.cards.slice(n, 2 * n).every((c) => c.type === 'recognize')).toBe(true);
+    const third = plan.cards.slice(2 * n, 3 * n);
+    expect(ids(third)).toEqual(all);
+    for (const c of third) expect(c.type).toBe(c.item.kind === 'phrase' ? 'order' : 'listen');
+    const speak = plan.cards.slice(3 * n);
+    expect(speak.every((c) => c.type === 'speak')).toBe(true);
+    expect(ids(speak)).toEqual(all.slice(0, MAX_SPEAK));
+  });
+
+  it('sans le micro, aucune carte parler', () => {
+    const p = emptyProgress();
+    p.settings.speakCards = false;
+    const lesson = lessons[0];
+    const plan = planLesson(p, lesson.id, seeded(1));
+    expect(count(plan.cards, 'speak')).toBe(0);
+    expect(plan.cards).toHaveLength(3 * lesson.items.length);
+  });
+
+  it('une leçon déjà faite : non notée', () => {
+    const p = emptyProgress();
+    for (const item of lessons[0].items) p.items[item.id] = state(3, addDays(today, 2));
+    p.lessonsDone = [lessons[0].id];
+    expect(planLesson(p, lessons[0].id, seeded(1)).scored).toBe(false);
+  });
+
+  it('une leçon plus loin que la leçon en cours : erreur', () => {
+    expect(() => planLesson(emptyProgress(), lessons[2].id, seeded(1))).toThrow(Error);
+  });
+
+  it('une leçon inconnue : erreur', () => {
+    expect(() => planLesson(emptyProgress(), 'inconnue', seeded(1))).toThrow(Error);
+  });
+});
