@@ -55,7 +55,7 @@ export function wordCard(children: (Node | null | false)[]): HTMLElement {
 export const LISTENED = 'ecoute-demandee';
 
 /** Dit l'anglais depuis un bouton d'écoute de la carte, et prévient la séance par LISTENED. */
-function listenFrom(app: App, from: HTMLElement, text: string, slow: boolean): void {
+export function listenFrom(app: App, from: HTMLElement, text: string, slow: boolean): void {
   const speech = app.voice.speak(text, { slow }).catch(() => {});
   from.dispatchEvent(new CustomEvent<Promise<void>>(LISTENED, { bubbles: true, detail: speech }));
 }

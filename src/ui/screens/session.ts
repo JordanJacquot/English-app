@@ -17,14 +17,18 @@ import type { App, ScreenOf } from '../app';
 import { button, el } from '../dom';
 import { icon } from '../icons';
 import { T } from '../texts';
+import * as build from '../cards/build';
 import * as choice from '../cards/choice';
 import * as discover from '../cards/discover';
 import * as gap from '../cards/gap';
+import * as hear from '../cards/hear';
 import * as intro from '../cards/intro';
 import * as match from '../cards/match';
 import * as memory from '../cards/memory';
 import * as order from '../cards/order';
 import { LISTENED, SKIP_CARD, type AutoNext } from '../cards/parts';
+import * as reply from '../cards/reply';
+import * as scene from '../cards/scene';
 import * as speak from '../cards/speak';
 import * as spell from '../cards/spell';
 import * as truefalse from '../cards/truefalse';
@@ -87,6 +91,10 @@ const CARDS: Partial<Record<CardType, RenderCard>> = {
   spell: spell.render,
   match: match.render,
   memory: memory.render,
+  scene: scene.render,
+  hear: hear.render,
+  build: build.render,
+  reply: reply.render,
 };
 
 /**

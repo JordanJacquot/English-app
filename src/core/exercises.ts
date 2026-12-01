@@ -11,7 +11,17 @@ import type { Card, CardType } from './session';
 export const UNSCORED: readonly CardType[] = ['discover', 'speak', 'match', 'memory'];
 
 /** Les exercices présentés par un court écran « Nouveau jeu » la première fois. */
-export const INTRO_TYPES: readonly string[] = ['truefalse', 'gap', 'spell', 'match', 'memory', 'dialogue'];
+export const INTRO_TYPES: readonly string[] = [
+  'truefalse',
+  'gap',
+  'spell',
+  'match',
+  'memory',
+  'dialogue',
+  'hear',
+  'build',
+  'reply',
+];
 
 /** Les paires de chaque jeu, et le nombre de mots utilisables (vus ou découverts dans la séance) qui l'ouvre. */
 export const MATCH_PAIRS = 5,

@@ -9,13 +9,14 @@ import type { App, ScreenOf } from '../app';
 import { button, el, fr } from '../dom';
 import { icon } from '../icons';
 import { pick, T } from '../texts';
+import { bubble, bubbleList, bubbleListen, saidOrMax, SPEECH_MAX } from '../cards/bubbles';
 import * as intro from '../cards/intro';
 import { say } from '../cards/parts';
 
 /** Pause avant la réplique suivante de l'autre personne (après sa bonne réponse, ou entre deux répliques), en ms. */
 export const NEXT_TURN_DELAY = 900;
 /** Attente maximale de la fin d'une phrase dite avant d'enchaîner : une voix qui ne répond pas ne bloque rien. */
-export const SPEECH_MAX = 8_000;
+export { SPEECH_MAX };
 
 /** Fait défiler pour montrer `target` (sans rien faire si le navigateur ne sait pas). */
 function reveal(target: HTMLElement, block: ScrollLogicalPosition): void {
@@ -65,7 +66,7 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'dialogue'>
   const header = el('header', { class: 'conversation-haut' }, [closeButton, heading]);
   let body = el('section', { class: 'conversation-corps' });
   const main = el('main', { class: 'ecran conversation', attrs: { 'data-conversation': dialogue.id } }, [header, body]);
-  const list = el('ol', { class: 'bulles', attrs: { 'aria-label': T.dialogue.conversation, 'aria-live': 'polite' } });
+  const list = bubbleList(T.dialogue.conversation);
 
   /** L'en-tête collé reste compact : le lieu et le titre sur une ligne chacun, raccourcis entre deux mots si besoin. */
   function fitHeader(): void {
@@ -109,18 +110,9 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'dialogue'>
     }, NEXT_TURN_DELAY);
   }
 
-  function bubble(turn: DialogueTurn): HTMLElement {
-    const mine = turn.who === 'you';
-    return el('li', { class: `bulle ${mine ? 'bulle-moi' : 'bulle-autre'}`, attrs: { 'data-qui': mine ? 'moi' : 'autre' } }, [
-      el('div', { class: 'bulle-textes' }, [
-        el('p', { class: 'bulle-en', text: turn.en, attrs: { lang: 'en' } }),
-        el('p', { class: 'bulle-fr', text: fr(turn.fr) }),
-      ]),
-      !mine &&
-        button({ class: 'bouton-rond bulle-ecoute', attrs: { 'aria-label': T.dialogue.listen } }, () => say(app, turn.en), [
-          icon('sound'),
-        ]),
-    ]);
+  /** Une bulle ; celles de l'autre personne avec le bouton pour réécouter. */
+  function turnBubble(turn: DialogueTurn): HTMLElement {
+    return bubble(turn, turn.who === 'you' ? null : bubbleListen(app, turn.en));
   }
 
   /** Montre la réplique de rang `turnIndex` : celle de l'autre personne, son tour à elle, ou la fin. */
@@ -134,7 +126,7 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'dialogue'>
       ask(turn);
       return;
     }
-    list.append(bubble(turn));
+    list.append(turnBubble(turn));
     const speech = app.voice.speak(turn.en, { slow: app.progress.settings.slowVoice }).catch(() => {});
     turnIndex++;
     const following = dialogue!.turns[turnIndex];
@@ -143,8 +135,7 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'dialogue'>
     else {
       // Deux répliques de suite : la seconde attend que la première soit dite (ou un temps maximal), puis la pause.
       const t = token;
-      const cap = new Promise<void>((resolve) => setTimeout(resolve, SPEECH_MAX));
-      void Promise.race([speech, cap]).then(() => {
+      void saidOrMax(speech).then(() => {
         if (t === token) later(advance);
       });
       revealLater(list.lastElementChild as HTMLElement);
@@ -190,7 +181,7 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'dialogue'>
       if (chosen.textContent === turn.en) {
         answered = true;
         block.remove();
-        list.append(bubble(turn));
+        list.append(turnBubble(turn));
         turnIndex++;
         if (dialogue!.turns[turnIndex] === undefined) {
           finish();

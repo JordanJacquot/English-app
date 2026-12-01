@@ -631,7 +631,8 @@ describe('séance du jour avec les nouveaux exercices', () => {
     expect(found).toEqual(expect.arrayContaining(['truefalse', 'gap', 'spell']));
     app.go({ name: 'session', plan: daily });
     await flush();
-    await playSessionToEnd(root);
+    const seen: string[] = [];
+    await playSessionToEnd(root, { seen });
     expect(onDone()).toBe(true);
     const saved = await loadProgress(store);
     // Le jeu du jour a aussi sa présentation.
@@ -640,6 +641,11 @@ describe('séance du jour avec les nouveaux exercices', () => {
     expect(['match', 'memory']).toContain(game);
     expect([...saved.seenIntros].sort()).toEqual(['gap', game, 'spell', 'truefalse'].sort());
     expect(saved.lastDailyDone).toBe(TODAY);
+    // La scène de la leçon est vraiment affichée et écoutée jusqu'au bout.
+    const scene = daily.cards.find((c) => c.type === 'scene');
+    expect(scene).toBeDefined();
+    expect(seen).toContain('scene');
+    expect(saved.scenesHeard).toContain(scene!.item.id);
   });
 });
 

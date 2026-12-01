@@ -69,7 +69,17 @@ function learning(items: Item[]): Progress {
 describe('constantes', () => {
   it('les cartes non notées, les écrans de présentation et les seuils', () => {
     expect([...UNSCORED].sort()).toEqual(['discover', 'match', 'memory', 'speak']);
-    expect([...INTRO_TYPES].sort()).toEqual(['dialogue', 'gap', 'match', 'memory', 'spell', 'truefalse']);
+    expect([...INTRO_TYPES].sort()).toEqual([
+      'build',
+      'dialogue',
+      'gap',
+      'hear',
+      'match',
+      'memory',
+      'reply',
+      'spell',
+      'truefalse',
+    ]);
     expect([MATCH_PAIRS, MEMORY_PAIRS, MATCH_UNLOCK, MEMORY_UNLOCK]).toEqual([5, 4, 5, 4]);
   });
 });

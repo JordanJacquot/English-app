@@ -135,6 +135,10 @@ export const T = {
       gap: 'Quel mot manque ?',
       spell: 'Écris le mot',
       memory: 'Retrouve les paires',
+      scene: 'Écoute la scène',
+      hear: "Qu'est-ce que tu entends ?",
+      build: 'Dis-le en anglais',
+      reply: 'Que réponds-tu ?',
     },
     /** Vrai ou faux : « Thank you veut dire Merci », et les deux gros boutons. */
     means: 'veut dire',
@@ -158,6 +162,9 @@ export const T = {
     listening: "Je t'écoute",
     spokeWell: 'Bien dit !',
     spokeAlmost: 'Presque, écoute encore',
+    /** Écouter la scène : le bouton rond pour tout réentendre depuis le début, la liste des bulles. */
+    sceneReplay: 'Réécouter la scène',
+    sceneTurns: 'La scène',
   },
 
   /** L'écran « Nouveau jeu », montré la première fois qu'un exercice apparaît : son nom et une phrase. */
@@ -184,6 +191,18 @@ export const T = {
       memory: {
         name: 'Paires cachées',
         text: 'Retourne les cartes deux par deux pour retrouver chaque mot anglais et sa traduction.',
+      },
+      hear: {
+        name: 'Comprendre',
+        text: "Écoute la phrase anglaise, puis touche ce qu'elle veut dire en français.",
+      },
+      build: {
+        name: 'Fabriquer la phrase',
+        text: "Lis la phrase en français et touche les mots anglais dans l'ordre pour la dire : deux mots sont en trop.",
+      },
+      reply: {
+        name: 'Répondre',
+        text: "Écoute ce que dit l'autre personne, choisis ta réponse, puis touche « Valider ».",
       },
       dialogue: {
         name: 'Petite conversation',

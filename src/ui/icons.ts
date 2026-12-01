@@ -23,7 +23,9 @@ export type IconName =
   | 'match'
   | 'memory'
   | 'rotate'
-  | 'bubble';
+  | 'bubble'
+  | 'tiles'
+  | 'bubbles';
 
 type Shape = ['path' | 'circle' | 'rect', Record<string, string>];
 
@@ -110,6 +112,23 @@ const ICONS: Record<IconName, { stroke?: number; shapes: Shape[] }> = {
     ],
   },
   // Une bulle de conversation, avec sa petite pointe en bas à gauche et deux lignes de texte.
+  // Fabriquer la phrase : trois étiquettes de mots posées sur une ligne, une quatrième au-dessus.
+  tiles: {
+    shapes: [
+      ['rect', { x: '2', y: '12', width: '6', height: '5', rx: '1.5' }],
+      ['rect', { x: '9', y: '12', width: '6', height: '5', rx: '1.5' }],
+      ['rect', { x: '16', y: '12', width: '6', height: '5', rx: '1.5' }],
+      ['rect', { x: '9', y: '3.5', width: '6', height: '5', rx: '1.5' }],
+      line('M2 20.5h20'),
+    ],
+  },
+  // Répondre : une bulle à gauche, la réponse dans une bulle à droite, plus bas.
+  bubbles: {
+    shapes: [
+      line('M3 3.5h10a1.5 1.5 0 0 1 1.5 1.5v4.5a1.5 1.5 0 0 1-1.5 1.5H7l-3.5 3v-3H3A1.5 1.5 0 0 1 1.5 9.5V5A1.5 1.5 0 0 1 3 3.5z'),
+      line('M11 12.5h10a1.5 1.5 0 0 1 1.5 1.5v4.5a1.5 1.5 0 0 1-1.5 1.5h-.5v3l-3.5-3H11a1.5 1.5 0 0 1-1.5-1.5V14a1.5 1.5 0 0 1 1.5-1.5z'),
+    ],
+  },
   bubble: { shapes: [line('M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z'), line('M7.5 9h9M7.5 12.5h6')] },
 };
 

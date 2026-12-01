@@ -107,6 +107,11 @@
     .phrase-trou, .trou, .mot-trouve   mot manquant : la phrase, la case vide soulignée, le mot retrouvé
     .cases, .case, .case-remplie, .case-espace, .case-apostrophe   épeler : les cases du mot (48 px au moins)
     .lettres, .lettre, .lettre-posee   épeler : les tuiles de lettres (48 px au moins) ; posée = invisible
+    .scene-haut, .scene-titres, .scene-lieu, .scene-titre, .scene-reecouter, .scene-suite   écouter la scène : le
+                        lieu, le titre et le bouton rond « Réécouter la scène », puis les .bulles de la conversation et
+                        « Suivant » dessous
+    .phrase-entendue    comprendre à l'oreille : la phrase anglaise, écrite après la réponse
+                        (fabriquer la phrase reprend .phrase-ordre, .banque et .mot ; répondre, les .bulles et .reponses)
     .intro, .intro-carte, .intro-dessin, .intro-bas   l'écran « Nouveau jeu » (data-intro = le type), à la place
                         d'une carte : surtitre, dessin, nom, une phrase, « J'ai compris »
     .seance-relier      avec .seance, pendant le jeu Relier : en-tête resserré, page plus large (téléphone en largeur)
@@ -1603,6 +1608,43 @@ button {
   to {
     transform: none;
   }
+}
+
+/* Écouter la scène : le lieu et le titre, le bouton rond pour tout réentendre à côté ; puis les bulles (celles de
+   la petite conversation) et « Suivant » juste dessous. */
+.scene-haut {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.scene-titres {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--espace-1);
+  min-width: 0;
+}
+
+.scene-lieu {
+  color: var(--texte-doux);
+  font-weight: 600;
+}
+
+.scene-reecouter {
+  background: var(--carte);
+  color: var(--accent-fonce);
+}
+
+.scene-suite:empty {
+  display: none;
+}
+
+/* Comprendre à l'oreille : la phrase entendue, écrite seulement après la réponse, au-dessus des boutons d'écoute. */
+.phrase-entendue {
+  font-size: 1.3rem;
+  line-height: 1.25;
+  font-weight: 800;
 }
 
 /* Petite conversation (écran .conversation, sans barre d'onglets) : les bulles, puis les réponses à choisir. */

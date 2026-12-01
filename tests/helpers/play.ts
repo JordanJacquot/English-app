@@ -1,9 +1,12 @@
 import { vi } from 'vitest';
 import { allLessons, findItem, tokens } from '../../src/content';
 import type { Item } from '../../src/content/types';
+import { findDialogue } from '../../src/content/dialogues';
+import { PATTERNS, sentence } from '../../src/content/patterns';
 import { canSpell, gapAnswer, isTrueFalseRight, spellTarget } from '../../src/core/exercises';
 import type { CardType } from '../../src/core/session';
 import { fr } from '../../src/ui/dom';
+import { setSceneDelays } from '../../src/ui/cards/scene';
 import { setAutoNextDelays } from '../../src/ui/screens/session';
 import { T } from '../../src/ui/texts';
 
@@ -126,6 +129,34 @@ async function playMemory(root: HTMLElement): Promise<void> {
 }
 
 /**
+ * La phrase d'une carte comprendre ou fabriquer : l'élément fabriqué porte l'identifiant `<modèle>#<rang du morceau>`.
+ */
+function patternSentence(element: string): { en: string; fr: string } {
+  const [id, rank] = element.split('#');
+  const p = PATTERNS.find((x) => x.id === id);
+  if (!p) throw new Error(`modèle inconnu : ${element}`);
+  return sentence(p, p.fillers[Number(rank)]);
+}
+
+/** La bonne réplique d'une carte répondre : l'identifiant est `<scène>#<rang de la réplique>`. */
+function replyAnswer(element: string): string {
+  const [id, rank] = element.split('#');
+  const d = findDialogue(id);
+  if (!d) throw new Error(`scène inconnue : ${element}`);
+  return d.turns[Number(rank)].en;
+}
+
+export interface PlayOptions {
+  /** Reçoit le type de chaque carte affichée, dans l'ordre (les présentations ne comptent pas). */
+  seen?: string[];
+  /**
+   * Comprendre, fabriquer et répondre : vrai pour répondre faux à cette carte (son type, son élément). Les autres
+   * cartes sont toujours répondues juste.
+   */
+  wrong?: (type: CardType, element: string) => boolean;
+}
+
+/**
  * Mène la séance affichée au bout en répondant juste, par de vrais appuis sur les boutons. Un écran « Nouveau jeu »
  * est passé par « J'ai compris ». Vrai ou faux, mot manquant et épeler : la réponse juste est lue dans la carte
  * affichée (le français montré, les mots proposés, les tuiles). Relier : un appui sur chaque mot anglais puis sur
@@ -133,19 +164,24 @@ async function playMemory(root: HTMLElement): Promise<void> {
  * simule l'horloge).
  * Après une bonne réponse, la séance passe seule à la suite : l'attente est ramenée à zéro le temps de la partie
  * (les délais eux-mêmes sont vérifiés à part), et « Suivant » n'est touché que là où il est proposé.
+ * Écouter la scène : les répliques viennent sans attente le temps de la partie, puis « Suivant ». Comprendre,
+ * fabriquer et répondre : la bonne réponse est retrouvée par l'élément de la carte (modèle ou scène et rang), et
+ * `options.wrong` peut demander une réponse fausse (la carte revient alors plus tard).
  * Les cartes « dire » ne sont pas gérées : le test coupe le micro (voix qui ne peut pas écouter).
  * Renvoie le nombre de cartes vues (les présentations ne comptent pas).
  */
-export async function playSessionToEnd(root: HTMLElement): Promise<number> {
+export async function playSessionToEnd(root: HTMLElement, options: PlayOptions = {}): Promise<number> {
   const before = setAutoNextDelays(0, 0);
+  const sceneBefore = setSceneDelays(0, 0);
   try {
-    return await playAll(root);
+    return await playAll(root, options);
   } finally {
     setAutoNextDelays(...before);
+    setSceneDelays(...sceneBefore);
   }
 }
 
-async function playAll(root: HTMLElement): Promise<number> {
+async function playAll(root: HTMLElement, options: PlayOptions): Promise<number> {
   let seen = 0;
   for (let n = 0; n < 200 && root.querySelector('.ecran.fin') === null; n++) {
     if (root.querySelector('[data-intro]')) {
@@ -157,7 +193,10 @@ async function playAll(root: HTMLElement): Promise<number> {
     if (!c) throw new Error('aucune carte affichée');
     const type = c.dataset.carte as CardType;
     const item = (): Item => findItem(c.dataset.element!)!;
+    const element = c.dataset.element ?? '';
+    const wrong = options.wrong?.(type, element) ?? false;
     seen++;
+    options.seen?.push(type);
     if (type === 'recognize' || type === 'listen') {
       choicesOf(root).find((b) => b.textContent === fr(item().fr))!.click();
     } else if (type === 'translate') {
@@ -189,6 +228,24 @@ async function playAll(root: HTMLElement): Promise<number> {
       playMatch(root);
     } else if (type === 'memory') {
       await playMemory(root);
+    } else if (type === 'scene') {
+      // Toutes les répliques, puis « Suivant » (touché plus bas).
+      for (let i = 0; i < 40 && c.querySelector('.scene-suite button') === null; i++) await flush();
+      if (c.querySelector('.scene-suite button') === null) throw new Error('la scène ne finit pas');
+    } else if (type === 'hear') {
+      const right = fr(patternSentence(element).fr);
+      choicesOf(root).find((b) => (b.textContent === right) !== wrong)!.click();
+    } else if (type === 'build') {
+      const target = patternSentence(element).en.split(' ');
+      const bank = (): HTMLButtonElement[] => [...c.querySelectorAll<HTMLButtonElement>('.banque .mot')];
+      // Faux : une seule étiquette, une de celles en trop.
+      const words = wrong ? [bank().find((b) => !target.includes(b.textContent ?? ''))!.textContent!] : target;
+      for (const w of words) bank().find((b) => b.textContent === w)!.click();
+      press(root, T.cards.validate);
+    } else if (type === 'reply') {
+      const right = replyAnswer(element);
+      choicesOf(root).find((b) => (b.textContent === right) !== wrong)!.click();
+      press(root, T.cards.validate);
     } else if (type === 'speak') {
       throw new Error('carte « dire » : couper le micro dans ce test');
     }
