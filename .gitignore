@@ -1,2 +1,9 @@
 CLAUDE.local.md
 .claude/settings.local.json
+node_modules/
+dist/
+android/app/build/
+android/.gradle/
+*.keystore
+*.p12
+.superpowers/
