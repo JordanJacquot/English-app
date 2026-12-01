@@ -33,14 +33,14 @@ function sample(): Progress {
     lessonsDone: ['l1', 'l2'],
     daysVisited: ['2026-12-01', '2026-12-02'],
     lastDailyDone: '2026-12-02',
-    settings: { textSize: 'tres-grand', slowVoice: true, speakCards: false },
+    settings: { textSize: 'tres-grand', slowVoice: true, speakCards: false, theme: 'jour' },
   };
 }
 
 describe('emptyProgress', () => {
   it('prend les réglages par défaut', () => {
     const p = emptyProgress();
-    expect(p.settings).toEqual({ textSize: 'grand', slowVoice: false, speakCards: true });
+    expect(p.settings).toEqual({ textSize: 'grand', slowVoice: false, speakCards: true, theme: 'jour' });
     expect(p.items).toEqual({});
     expect(p.lastDailyDone).toBeNull();
   });
@@ -136,7 +136,21 @@ describe('repair', () => {
     const { settings: _s, ...sansReglages } = sample();
     expect(repair(sansReglages).settings).toEqual(emptyProgress().settings);
     const inconnu = { ...sample(), settings: { textSize: 'enorme', slowVoice: 'oui', speakCards: false } };
-    expect(repair(inconnu).settings).toEqual({ textSize: 'grand', slowVoice: false, speakCards: false });
+    expect(repair(inconnu).settings).toEqual({
+      textSize: 'grand',
+      slowVoice: false,
+      speakCards: false,
+      theme: 'jour',
+    });
+  });
+
+  it('met le thème du jour quand il manque ou est inconnu, et garde la nuit', () => {
+    const sans = { ...sample(), settings: { textSize: 'grand', slowVoice: false, speakCards: true } };
+    expect(repair(sans).settings.theme).toBe('jour');
+    const inconnu = { ...sample(), settings: { ...sample().settings, theme: 'x' } };
+    expect(repair(inconnu).settings.theme).toBe('jour');
+    const nuit = { ...sample(), settings: { ...sample().settings, theme: 'nuit' } };
+    expect(repair(nuit).settings.theme).toBe('nuit');
   });
 
   it('dédoublonne les leçons et les jours', () => {

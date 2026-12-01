@@ -8,6 +8,7 @@ import {
   dueItems,
   planDaily,
   planLesson,
+  previewDaily,
   withoutListen,
   type Card,
   type CardType,
@@ -396,5 +397,66 @@ describe('sans voix anglaise', () => {
     expect(count(out.cards, 'listen')).toBe(0);
     expect(count(out.cards, 'recognize')).toBe(count(plan.cards, 'recognize'));
     expect(out.cards).toHaveLength(plan.cards.length - count(plan.cards, 'listen'));
+  });
+});
+
+describe('annonce de la séance du jour', () => {
+  const half = Math.floor(lessons[1].items.length / 2);
+
+  function states(): Record<string, Progress> {
+    const due12 = emptyProgress();
+    programItems.slice(0, 12).forEach((item) => (due12.items[item.id] = state(1, addDays(today, -1))));
+
+    const halfSeen = emptyProgress();
+    lessons[0].items.forEach((item) => (halfSeen.items[item.id] = state(2, addDays(today, 5))));
+    halfSeen.lessonsDone = [lessons[0].id];
+    lessons[1].items.slice(0, half).forEach((item) => (halfSeen.items[item.id] = state(2, addDays(today, 5))));
+
+    const repaired = finishedProgress();
+    programItems.forEach((item) => (repaired.items[item.id] = state(2, addDays(today, 3))));
+    repaired.lessonsDone = lessons.map((l) => l.id);
+
+    const unseenButDone = emptyProgress();
+    unseenButDone.lessonsDone = lessons.map((l) => l.id);
+
+    return {
+      vide: emptyProgress(),
+      'douze dus': due12,
+      'leçon à moitié vue': halfSeen,
+      'programme fini, rien de dû': finishedProgress(),
+      'tout marqué fait, tout vu': repaired,
+      'tout marqué fait, rien vu': unseenButDone,
+    };
+  }
+
+  for (const [name, p] of Object.entries(states())) {
+    it(`annonce ce que le plan compose : ${name}`, () => {
+      const plan = planDaily(p, today, seeded(7));
+      const preview = previewDaily(p, today);
+      const newIds = new Set(plan.cards.filter((c) => c.type === 'discover').map((c) => c.item.id));
+      const reviewIds = new Set(
+        plan.cards.filter((c) => !['discover', 'speak'].includes(c.type) && p.items[c.item.id]).map((c) => c.item.id),
+      );
+      expect(preview.kind).toBe(plan.kind);
+      expect(preview.fresh).toBe(newIds.size);
+      expect(preview.review).toBe(reviewIds.size);
+    });
+  }
+
+  it('leçon à moitié vue : rang, éléments vus et taille', () => {
+    const preview = previewDaily(states()['leçon à moitié vue'], today);
+    expect(preview.lesson?.id).toBe(lessons[1].id);
+    expect(preview.lessonIndex).toBe(2);
+    expect(preview.lessonCount).toBe(lessons.length);
+    expect(preview.lessonSeen).toBe(half);
+    expect(preview.lessonSize).toBe(lessons[1].items.length);
+  });
+
+  it('programme fini : pas de leçon, rang 0', () => {
+    const preview = previewDaily(finishedProgress(), today);
+    expect(preview.lesson).toBeNull();
+    expect(preview.lessonIndex).toBe(0);
+    expect(preview.lessonSeen).toBe(0);
+    expect(preview.lessonSize).toBe(0);
   });
 });

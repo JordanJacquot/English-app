@@ -91,24 +91,37 @@ function speakCards(p: Progress, items: Item[], rng: Rng): Card[] {
   return items.slice(0, MAX_SPEAK).map((item) => card('speak', item, rng));
 }
 
-export function planDaily(p: Progress, today: Day, rng: Rng): SessionPlan {
+/** Les éléments que la séance du jour contiendrait : le calcul commun à planDaily et previewDaily. */
+type DailySelection =
+  | { kind: 'daily'; reviews: Item[]; fresh: Item[]; lesson: Lesson | null }
+  /** Révision libre : `learned` est l'ensemble dans lequel on tire au hasard (vide : séance vide). */
+  | { kind: 'review'; learned: Item[] };
+
+function selectDaily(p: Progress, today: Day): DailySelection {
   const reviews = dueItems(p, today).slice(0, MAX_REVIEW);
   let lesson = currentLesson(p);
 
   if (lesson === null && reviews.length === 0) {
-    // Révision libre, non notée : 8 éléments appris tirés au hasard, pour ne pas revoir toujours les mêmes.
     const learned = learnedByDue(p);
-    if (learned.length > 0) {
-      const picked = shuffle(learned, rng).slice(0, MAX_REVIEW);
-      return { kind: 'review', scored: false, lessonId: null, cards: reviewCards(p, picked, rng) };
-    }
+    if (learned.length > 0) return { kind: 'review', learned };
     // Rien d'appris mais toutes les leçons marquées faites (progression réparée) : ne jamais rendre une séance vide.
     lesson = firstUnseenLesson(p);
-    if (lesson === null) return { kind: 'review', scored: false, lessonId: null, cards: [] };
+    if (lesson === null) return { kind: 'review', learned: [] };
   }
 
   const newCount = Math.min(MAX_NEW, Math.floor((PLANNED_CARDS - reviews.length) / 2));
   const fresh = (lesson?.items ?? []).filter((item) => p.items[item.id] === undefined).slice(0, newCount);
+  return { kind: 'daily', reviews, fresh, lesson };
+}
+
+export function planDaily(p: Progress, today: Day, rng: Rng): SessionPlan {
+  const sel = selectDaily(p, today);
+  if (sel.kind === 'review') {
+    // Révision libre, non notée : 8 éléments appris tirés au hasard, pour ne pas revoir toujours les mêmes.
+    const picked = sel.learned.length > 0 ? shuffle(sel.learned, rng).slice(0, MAX_REVIEW) : [];
+    return { kind: 'review', scored: false, lessonId: null, cards: reviewCards(p, picked, rng) };
+  }
+  const { reviews, fresh, lesson } = sel;
 
   const cards = reviewCards(p, reviews, rng);
   for (const item of fresh) cards.push(card('discover', item, rng));
@@ -125,6 +138,36 @@ export function planDaily(p: Progress, today: Day, rng: Rng): SessionPlan {
     lessonId: fresh.length > 0 && lesson ? lesson.id : null,
     cards,
   };
+}
+
+/** Ce que la séance du jour contiendra, en nombre d'éléments (pas de cartes). */
+export interface DailyPreview {
+  kind: 'daily' | 'review';
+  fresh: number;
+  review: number;
+  lesson: Lesson | null;
+  /** Rang de la leçon en cours à partir de 1 ; 0 si le programme est fini. */
+  lessonIndex: number;
+  lessonCount: number;
+  lessonSeen: number;
+  lessonSize: number;
+}
+
+export function previewDaily(p: Progress, today: Day): DailyPreview {
+  const sel = selectDaily(p, today);
+  const lessons = allLessons();
+  const lesson = currentLesson(p);
+  const base = {
+    lesson,
+    lessonIndex: lesson ? lessons.indexOf(lesson) + 1 : 0,
+    lessonCount: lessons.length,
+    lessonSeen: lesson ? lesson.items.filter((item) => p.items[item.id] !== undefined).length : 0,
+    lessonSize: lesson ? lesson.items.length : 0,
+  };
+  if (sel.kind === 'review') {
+    return { ...base, kind: 'review', fresh: 0, review: Math.min(MAX_REVIEW, sel.learned.length) };
+  }
+  return { ...base, kind: 'daily', fresh: sel.fresh.length, review: sel.reviews.length };
 }
 
 /**

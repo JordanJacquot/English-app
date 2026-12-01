@@ -5,6 +5,7 @@ export interface Settings {
   textSize: 'normal' | 'grand' | 'tres-grand';
   slowVoice: boolean;
   speakCards: boolean;
+  theme: 'jour' | 'nuit';
 }
 
 export interface Progress {
@@ -28,7 +29,7 @@ const KEY = 'progress-v1';
 const TEXT_SIZES: readonly Settings['textSize'][] = ['normal', 'grand', 'tres-grand'];
 
 function defaultSettings(): Settings {
-  return { textSize: 'grand', slowVoice: false, speakCards: true };
+  return { textSize: 'grand', slowVoice: false, speakCards: true, theme: 'jour' };
 }
 
 export function emptyProgress(): Progress {
@@ -75,6 +76,7 @@ function repairSettings(v: unknown): Settings {
   if (TEXT_SIZES.includes(v.textSize as Settings['textSize'])) out.textSize = v.textSize as Settings['textSize'];
   if (typeof v.slowVoice === 'boolean') out.slowVoice = v.slowVoice;
   if (typeof v.speakCards === 'boolean') out.speakCards = v.speakCards;
+  if (v.theme === 'jour' || v.theme === 'nuit') out.theme = v.theme;
   return out;
 }
 
