@@ -37,4 +37,26 @@ describe('matchesSpoken', () => {
   it('prend la meilleure des propositions', () => {
     expect(matchesSpoken('Good morning', ['good evening', 'good morning'])).toBe(true);
   });
+
+  it('développe les contractions des deux côtés', () => {
+    expect(matchesSpoken('I am lost.', ["i'm lost"])).toBe(true);
+    expect(matchesSpoken("I'm lost", ['i am lost'])).toBe(true);
+    expect(matchesSpoken("I don't understand.", ['i do not understand'])).toBe(true);
+    expect(matchesSpoken('I would like a coffee.', ["i'd like a coffee"])).toBe(true);
+    expect(matchesSpoken("I can't swim", ['i can not swim'])).toBe(true);
+  });
+  it('traite les heures et ok', () => {
+    expect(matchesSpoken("It is three o'clock.", ["it's 3:00"])).toBe(true);
+    expect(matchesSpoken("It is three o'clock.", ["it's 3 o'clock"])).toBe(true);
+    expect(matchesSpoken('OK', ['okay'])).toBe(true);
+  });
+  it('retire les apostrophes de bord sans casser les autres', () => {
+    expect(matchesSpoken('Hello', ["'hello'"])).toBe(true);
+    expect(normalize("'hello' o'clock don't")).toBe("hello o'clock don't");
+  });
+  it('reste faux quand il le faut', () => {
+    expect(matchesSpoken('I am lost.', ['i am here'])).toBe(false);
+    expect(matchesSpoken('Good morning', ['good evening'])).toBe(false);
+    expect(matchesSpoken('Hello', [])).toBe(false);
+  });
 });
