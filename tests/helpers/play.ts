@@ -15,6 +15,30 @@ export async function flush(): Promise<void> {
   for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
 }
 
+/** L'échéance d'une attente de condition, en temps réel : large, pour une machine lente comme pour une rapide. */
+const WAIT_LIMIT = 5_000;
+/** La même échéance quand le test simule l'horloge, en temps simulé (rien ne dépend alors de la machine). */
+const FAKE_LIMIT = 60_000;
+/** La pause entre deux vérifications : en temps simulé si le test simule l'horloge, en temps réel sinon. */
+const WAIT_STEP = 10;
+
+/**
+ * Attend que `ready` soit vrai : vérifie, puis avance l'horloge simulée (si le test en a une) ou laisse passer un peu
+ * de temps réel, et recommence. Ne dépend pas de la durée d'un tour de minuterie (une quinzaine de millisecondes sur
+ * Windows, environ une sur Linux). Lève `failure` seulement après l'échéance.
+ */
+export async function waitUntil(ready: () => boolean, failure: string): Promise<void> {
+  const fake = vi.isFakeTimers();
+  const start = Date.now();
+  let simulated = 0;
+  while (!ready()) {
+    if (fake ? simulated >= FAKE_LIMIT : Date.now() - start >= WAIT_LIMIT) throw new Error(failure);
+    await wait(WAIT_STEP);
+    simulated += WAIT_STEP;
+    if (!fake) await flush();
+  }
+}
+
 /** Attend `ms` millisecondes : en avançant l'horloge si le test l'a simulée, pour de vrai sinon. */
 async function wait(ms: number): Promise<void> {
   if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(ms);
@@ -196,9 +220,10 @@ export async function playSessionToEnd(root: HTMLElement, options: PlayOptions =
 async function playAll(root: HTMLElement, options: PlayOptions): Promise<number> {
   let seen = 0;
   for (let n = 0; n < 200 && root.querySelector('.ecran.fin') === null; n++) {
-    if (root.querySelector('[data-intro]')) {
+    const intro = root.querySelector('[data-intro]');
+    if (intro) {
       press(root, T.intro.ok);
-      await flush();
+      await waitUntil(() => !intro.isConnected || root.querySelector('[data-intro]') !== intro, 'la présentation ne se ferme pas');
       continue;
     }
     const c = root.querySelector<HTMLElement>('[data-carte]');
@@ -242,8 +267,7 @@ async function playAll(root: HTMLElement, options: PlayOptions): Promise<number>
       await playMemory(root);
     } else if (type === 'scene') {
       // Toutes les répliques, puis « Suivant » (touché plus bas).
-      for (let i = 0; i < 40 && c.querySelector('.scene-suite button') === null; i++) await flush();
-      if (c.querySelector('.scene-suite button') === null) throw new Error('la scène ne finit pas');
+      await waitUntil(() => c.querySelector('.scene-suite button') !== null, 'la scène ne finit pas');
     } else if (type === 'hear') {
       const right = fr(patternSentence(element).fr);
       choicesOf(root).find((b) => (b.textContent === right) !== wrong)!.click();
@@ -268,7 +292,11 @@ async function playAll(root: HTMLElement, options: PlayOptions): Promise<number>
     else if (kept && c.querySelector('.bandeau.etat-juste') === null) {
       throw new Error(`carte « ${type} » sans « Suivant » ni bonne réponse`);
     }
-    await flush();
+    // La carte suivante (ou la fin) : attendue jusqu'à ce qu'elle soit là, quelle que soit la vitesse de la machine.
+    await waitUntil(
+      () => root.querySelector('[data-carte]') !== c || root.querySelector('.ecran.fin') !== null,
+      `la carte « ${type} » ne laisse pas la place à la suivante`,
+    );
   }
   return seen;
 }
