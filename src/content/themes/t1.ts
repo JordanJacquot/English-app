@@ -15,7 +15,7 @@ export const t1: Theme = {
       themeId: 't1',
       title: 'Bonjour et au revoir',
       items: [
-        { id: 't1-l1-hello', en: 'Hello', fr: 'Bonjour', say: 'hèlo', kind: 'word' },
+        { id: 't1-l1-hello', en: 'Hello', fr: 'Bonjour', say: 'hèlô', kind: 'word' },
         { id: 't1-l1-goodbye', en: 'Goodbye', fr: 'Au revoir', say: 'goud baï', kind: 'word' },
         { id: 't1-l1-good-evening', en: 'Good evening', fr: 'Bonsoir', say: 'goud ivning', kind: 'word' },
         { id: 't1-l1-good-night', en: 'Good night', fr: 'Bonne nuit', say: 'goud naït', kind: 'word' },
