@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startApp, type App } from '../../src/ui/app';
 import { emptyProgress, loadProgress, saveProgress, type Progress } from '../../src/core/progress';
-import type { Card, CardType, SessionPlan } from '../../src/core/session';
+import { planDaily, type Card, type CardType, type SessionPlan } from '../../src/core/session';
 import type { ItemState } from '../../src/core/srs';
 import { allLessons, findItem, tokens } from '../../src/content';
 import type { Item } from '../../src/content/types';
@@ -12,13 +12,16 @@ import { fr } from '../../src/ui/dom';
 import { T } from '../../src/ui/texts';
 
 const TODAY = '2026-12-01';
-const now = () => new Date(2026, 11, 1, 10, 0, 0);
+/** L'heure du téléphone, modifiable par un test. */
+let clock = new Date(2026, 11, 1, 10, 0, 0);
+const now = () => clock;
 
 let root: HTMLElement;
 let voice: FakeVoice;
 let store: MemoryStore;
 
 beforeEach(() => {
+  clock = new Date(2026, 11, 1, 10, 0, 0);
   document.documentElement.className = '';
   document.body.innerHTML = '<div id="app"></div>';
   root = document.getElementById('app')!;
@@ -479,6 +482,80 @@ describe('répéter au micro', () => {
     expect(findButton('Suivant')).toBeDefined();
   });
 
+  it('reconnaissance impossible (null) au premier essai : aucun message, les cartes à dire sont retirées', async () => {
+    const base = learned();
+    await open([card('speak', HELLO), card('discover', GOODBYE), card('speak', GOODBYE)], base);
+    voice.heard.push(null);
+    button('Parler').click();
+    await flush();
+    expect(root.textContent).not.toContain(T.cards.spokeAlmost);
+    expect(root.textContent).not.toContain(T.cards.spokeWell);
+    expect(shown()).toEqual({ type: 'discover', item: GOODBYE });
+    const seen = await playToEnd();
+    expect(seen).toEqual(['discover:t1-l1-goodbye']);
+    expect(voice.calls.filter((c) => c.method === 'listen')).toHaveLength(1);
+    expect((await loadProgress(store)).items[HELLO.id]).toEqual(base.items[HELLO.id]);
+  });
+
+  it('reconnaissance impossible (null) au second essai : on passe aussi sans message', async () => {
+    await open([card('speak', HELLO), card('discover', GOODBYE)], learned());
+    voice.heard.push([], null);
+    button('Parler').click();
+    await flush();
+    expect(root.textContent).toContain(T.cards.spokeAlmost);
+    button('Parler').click();
+    await flush();
+    expect(shown()).toEqual({ type: 'discover', item: GOODBYE });
+    expect(root.textContent).not.toContain(T.cards.spokeAlmost);
+  });
+
+  it('pendant l’écoute, « Écouter » est désactivé, puis revient', async () => {
+    await open([card('speak', HELLO)], learned());
+    let hear: (h: string[] | null) => void = () => {};
+    voice.listen = () => new Promise((r) => (hear = r));
+    const listenBtn = button('Écouter');
+    expect(listenBtn.disabled).toBe(false);
+    button('Parler').click();
+    await flush();
+    expect(listenBtn.disabled).toBe(true);
+    hear([]);
+    await flush();
+    expect(listenBtn.disabled).toBe(false);
+  });
+
+  it('après « Presque », le micro ne revient qu’une fois le modèle redit en entier', async () => {
+    await open([card('speak', HELLO)], learned());
+    let ended: () => void = () => {};
+    voice.speak = () => new Promise<void>((r) => (ended = r));
+    voice.heard.push([]);
+    button('Parler').click();
+    await flush();
+    expect(root.textContent).toContain(T.cards.spokeAlmost);
+    expect(button('Parler').disabled).toBe(true);
+    ended();
+    await flush();
+    expect(button('Parler').disabled).toBe(false);
+  });
+
+  it('après « Presque », si la voix ne dit jamais avoir fini, le micro revient au bout de 4 secondes', async () => {
+    const app = await start(learned());
+    voice.speak = () => new Promise<void>(() => {});
+    vi.useFakeTimers();
+    try {
+      app.go({ name: 'session', plan: plan([card('speak', HELLO)]) });
+      await vi.advanceTimersByTimeAsync(0);
+      voice.heard.push([]);
+      button('Parler').click();
+      await vi.advanceTimersByTimeAsync(3_900);
+      expect(root.textContent).toContain(T.cards.spokeAlmost);
+      expect(button('Parler').disabled).toBe(true);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(button('Parler').disabled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('« Je ne peux pas parler maintenant » saute toutes les cartes à dire', async () => {
     await open([card('speak', HELLO), card('discover', GOODBYE), card('speak', GOODBYE)], learned());
     button('Je ne peux pas parler maintenant').click();
@@ -501,6 +578,68 @@ describe('sans voix', () => {
     await playToEnd();
     expect(onDone()).toBe(true);
     expect((await loadProgress(store)).items[HELLO.id]).toBeDefined();
+  });
+});
+
+describe('sans voix anglaise sur le téléphone', () => {
+  const key = (c: Card): string => `${c.type}:${c.item.id}`;
+
+  async function daily(hasVoice: boolean | null): Promise<{ planned: string[]; seen: string[] }> {
+    voice.listening = false;
+    if (hasVoice === null) voice.hasEnglishVoice = () => new Promise<boolean>(() => {});
+    else voice.englishVoice = hasVoice;
+    const app = await start();
+    await flush();
+    expect(app.hasVoice).toBe(hasVoice);
+    const p = planDaily(app.progress, TODAY, seeded(1));
+    app.go({ name: 'session', plan: p });
+    await flush();
+    const seen = await playToEnd();
+    return { planned: p.cards.filter((c) => c.type !== 'speak').map(key), seen };
+  }
+
+  it('séance du jour : aucune carte écouter, et jamais deux fois la même carte', async () => {
+    const { planned, seen } = await daily(false);
+    expect(planned.some((k) => k.startsWith('listen:'))).toBe(true);
+    expect(seen.some((k) => k.startsWith('listen:'))).toBe(false);
+    expect(new Set(seen).size).toBe(seen.length);
+    expect(seen).toEqual(planned.filter((k) => !k.startsWith('listen:')));
+  });
+
+  it.each([true, null])('voix présente ou pas encore connue (%s) : la séance est inchangée', async (hasVoice) => {
+    const { planned, seen } = await daily(hasVoice);
+    expect(seen).toEqual(planned);
+  });
+
+  it('une révision écouter sans carte reconnaître devient une carte reconnaître, texte affiché', async () => {
+    voice.englishVoice = false;
+    const app = await start({ ...emptyProgress(), items: { [FINE.id]: dueState(3), [HELLO.id]: dueState(1) } });
+    await flush();
+    app.go({ name: 'session', plan: plan([card('listen', FINE), card('recognize', HELLO), card('listen', HELLO)]) });
+    await flush();
+    expect(shown()).toEqual({ type: 'recognize', item: FINE });
+    expect(root.textContent).toContain(FINE.en);
+    const seen = await playToEnd();
+    expect(seen).toEqual(['recognize:t1-l1-fine', 'recognize:t1-l1-hello']);
+  });
+});
+
+describe('séance à cheval sur minuit', () => {
+  it('commencée avant minuit, finie après : tout compte pour le jour du début', async () => {
+    clock = new Date(2026, 11, 1, 23, 59, 0);
+    await open([card('discover', HELLO), card('recognize', HELLO)]);
+    button('Suivant').click();
+    await flush();
+    clock = new Date(2026, 11, 2, 0, 1, 0);
+    setVisibility('hidden');
+    await flush();
+    expect((await loadProgress(store)).items[HELLO.id].due).toBe('2026-12-02');
+    setVisibility('visible');
+    await playToEnd();
+    const saved = await loadProgress(store);
+    expect(saved.lastDailyDone).toBe(TODAY);
+    expect(saved.items[HELLO.id].due).toBe('2026-12-02');
+    expect(saved.daysVisited).toEqual([TODAY]);
   });
 });
 

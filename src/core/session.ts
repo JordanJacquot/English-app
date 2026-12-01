@@ -3,7 +3,7 @@ import { allLessons } from '../content';
 import type { Day } from './dates';
 import type { Progress } from './progress';
 import { isDue, type ItemState } from './srs';
-import { pickChoices, type Rng } from './choices';
+import { pickChoices, shuffle, type Rng } from './choices';
 
 export type CardType = 'discover' | 'recognize' | 'listen' | 'translate' | 'order' | 'speak';
 /** `choices` est vide hors choix multiples. */
@@ -18,7 +18,7 @@ export interface CardResult {
   type: CardType;
   correct: boolean;
 }
-export type SessionKind ='daily' | 'lesson' | 'review';
+export type SessionKind = 'daily' | 'lesson' | 'review';
 export interface SessionPlan {
   kind: SessionKind;
   scored: boolean;
@@ -59,6 +59,14 @@ export function currentLesson(p: Progress): Lesson | null {
   );
 }
 
+/**
+ * Première leçon, dans l'ordre du programme, qui a encore un élément pas vu, faite ou non ; null s'il n'y en a aucune.
+ * Sert quand une progression réparée dit toutes les leçons faites alors que des éléments n'ont jamais été vus.
+ */
+function firstUnseenLesson(p: Progress): Lesson | null {
+  return allLessons().find((l) => l.items.some((item) => p.items[item.id] === undefined)) ?? null;
+}
+
 /** Les éléments appris qui existent dans le programme, triés par échéance puis dans l'ordre du programme. */
 function learnedByDue(p: Progress): Item[] {
   const program = allLessons().flatMap((l) => l.items);
@@ -85,11 +93,18 @@ function speakCards(p: Progress, items: Item[], rng: Rng): Card[] {
 
 export function planDaily(p: Progress, today: Day, rng: Rng): SessionPlan {
   const reviews = dueItems(p, today).slice(0, MAX_REVIEW);
-  const lesson = currentLesson(p);
+  let lesson = currentLesson(p);
 
   if (lesson === null && reviews.length === 0) {
-    const nearest = learnedByDue(p).slice(0, MAX_REVIEW);
-    return { kind: 'review', scored: false, lessonId: null, cards: reviewCards(p, nearest, rng) };
+    // Révision libre, non notée : 8 éléments appris tirés au hasard, pour ne pas revoir toujours les mêmes.
+    const learned = learnedByDue(p);
+    if (learned.length > 0) {
+      const picked = shuffle(learned, rng).slice(0, MAX_REVIEW);
+      return { kind: 'review', scored: false, lessonId: null, cards: reviewCards(p, picked, rng) };
+    }
+    // Rien d'appris mais toutes les leçons marquées faites (progression réparée) : ne jamais rendre une séance vide.
+    lesson = firstUnseenLesson(p);
+    if (lesson === null) return { kind: 'review', scored: false, lessonId: null, cards: [] };
   }
 
   const newCount = Math.min(MAX_NEW, Math.floor((PLANNED_CARDS - reviews.length) / 2));
@@ -110,6 +125,24 @@ export function planDaily(p: Progress, today: Day, rng: Rng): SessionPlan {
     lessonId: fresh.length > 0 && lesson ? lesson.id : null,
     cards,
   };
+}
+
+/**
+ * Sans voix anglaise : une carte écouter serait un tirage au hasard. Elle est retirée si son élément a déjà une
+ * carte reconnaître dans la séance, sinon elle devient une carte reconnaître (l'anglais est affiché). Une même
+ * paire (élément, type) n'apparaît donc jamais deux fois. Le reste de la séance ne change pas.
+ */
+export function withoutListen(plan: SessionPlan): SessionPlan {
+  const recognized = new Set(plan.cards.filter((c) => c.type === 'recognize').map((c) => c.item.id));
+  const cards: Card[] = [];
+  for (const c of plan.cards) {
+    if (c.type !== 'listen') cards.push(c);
+    else if (!recognized.has(c.item.id)) {
+      recognized.add(c.item.id);
+      cards.push({ ...c, type: 'recognize' });
+    }
+  }
+  return { ...plan, cards };
 }
 
 export function planLesson(p: Progress, lessonId: string, rng: Rng): SessionPlan {

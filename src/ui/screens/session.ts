@@ -2,7 +2,7 @@ import type { Item } from '../../content/types';
 import { applySession } from '../../core/apply';
 import type { Progress } from '../../core/progress';
 import { answer, currentCard, dropSpeak, next, ratio, startRunner, type RunnerState } from '../../core/runner';
-import type { Card, CardType } from '../../core/session';
+import { withoutListen, type Card, type CardType } from '../../core/session';
 import type { App, ScreenOf } from '../app';
 import { button, el } from '../dom';
 import { T } from '../texts';
@@ -36,13 +36,16 @@ const CARDS: Record<CardType, RenderCard> = {
  * `base`, la progression au début de la séance, pour ne jamais rien compter deux fois.
  */
 export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>): void {
-  const { plan } = screen;
+  // Sans voix anglaise, une carte écouter ne serait qu'un tirage au hasard : on lit à la place.
+  const plan = app.hasVoice === false ? withoutListen(screen.plan) : screen.plan;
   if (plan.cards.length === 0) {
     app.go({ name: 'home' });
     return;
   }
 
   const base = app.progress;
+  // Le jour du début : une séance finie après minuit compte pour le jour où elle a commencé.
+  const today = app.today();
   let state: RunnerState = startRunner(plan);
   let shownRatio = 0;
   /** Change à chaque carte : les appuis venus d'une carte déjà quittée sont ignorés. */
@@ -67,7 +70,7 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
   let body = el('section', { class: 'carte carte-seance' });
   const main = el('main', { class: 'ecran seance' }, [el('header', { class: 'seance-haut' }, [bar, closeButton]), body]);
 
-  const save = (finished: boolean): void => store(applySession(base, plan, state.results, app.today(), finished));
+  const save = (finished: boolean): void => store(applySession(base, plan, state.results, today, finished));
 
   /** Enregistre sans attendre ; un échec est seulement noté, la séance continue. */
   function store(p: Progress): void {
@@ -98,7 +101,7 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
 
   function finish(): void {
     leave();
-    const final = applySession(base, plan, state.results, app.today(), true);
+    const final = applySession(base, plan, state.results, today, true);
     const newItems: Item[] = [];
     for (const c of plan.cards) {
       const id = c.item.id;
@@ -168,6 +171,14 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
     CARDS[card.type](app, body, card, onAnswer, onNext);
 
     if (card.type === 'speak') {
+      // Le micro n'a pas pu écouter (pas d'internet, service en panne) : comme « Je ne peux pas parler
+      // maintenant », sans rien dire.
+      body.addEventListener(speak.MIC_UNAVAILABLE, () => {
+        if (token !== cardToken || state.answered) return;
+        void app.voice.stop();
+        state = dropSpeak(state);
+        proceed();
+      });
       const skip = button({ class: 'lien', text: T.session.cantSpeak }, () => {
         if (token !== cardToken) return;
         const wasAnswered = state.answered;

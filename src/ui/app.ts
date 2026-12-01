@@ -17,6 +17,8 @@ export interface App {
   voice: Voice;
   store: KeyValueStore;
   rng: Rng;
+  /** Le téléphone a-t-il une voix anglaise ? null tant que la réponse n'est pas connue. */
+  hasVoice: boolean | null;
   today(): Day;
   /** Vide l'écran, affiche `screen`, remonte en haut, et remet `onBack` à null. */
   go(screen: Screen): void;
@@ -80,6 +82,7 @@ export async function startApp(
     voice: deps.voice,
     store: deps.store,
     rng: deps.rng,
+    hasVoice: null,
     onBack: null,
     today: () => toDay(deps.now()),
     go(screen) {
@@ -101,7 +104,37 @@ export async function startApp(
     },
   };
 
+  /** Redessine l'accueil s'il est affiché. */
+  function refreshHome(): void {
+    if (current === 'home') app.go({ name: 'home' });
+  }
+
+  /** Demande au téléphone s'il a une voix anglaise, sans attendre ; l'accueil suit si l'avis doit changer. */
+  function checkVoice(): void {
+    void app.voice
+      .hasEnglishVoice()
+      .then((has) => {
+        const noticeBefore = app.hasVoice === false;
+        app.hasVoice = has;
+        if (noticeBefore !== (has === false) && root.isConnected) refreshHome();
+      })
+      .catch((e: unknown) => console.warn(e));
+  }
+
+  /** Retour au premier plan : l'accueil peut avoir changé de jour, et la voix a pu être installée entre-temps. */
+  function onVisibility(): void {
+    if (!root.isConnected) {
+      document.removeEventListener('visibilitychange', onVisibility);
+      return;
+    }
+    if (document.visibilityState !== 'visible') return;
+    refreshHome();
+    checkVoice();
+  }
+
   onBackButton(() => app.back());
+  document.addEventListener('visibilitychange', onVisibility);
   app.go({ name: 'home' });
+  checkVoice();
   return app;
 }

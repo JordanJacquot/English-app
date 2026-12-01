@@ -24,9 +24,18 @@ export function render(app: App, root: HTMLElement, _screen: ScreenOf<'home'>): 
     ],
   );
 
+  // Avis calme, seulement quand le téléphone a répondu qu'il n'a pas de voix anglaise.
+  const noVoice =
+    app.hasVoice === false &&
+    el('section', { class: 'carte aide-voix avis-son' }, [
+      el('p', { class: 'texte', text: T.home.noVoice }),
+      button({ class: 'bouton bouton-secondaire', text: T.home.installVoice }, () => app.voice.openVoiceSetup()),
+    ]);
+
   root.append(
     el('main', { class: 'ecran accueil' }, [
       el('h1', { class: 'titre', text: T.home.hello }),
+      noVoice,
       counters.childElementCount > 0 && counters,
       doneToday && el('p', { class: 'bravo', text: T.home.doneToday }),
       start,

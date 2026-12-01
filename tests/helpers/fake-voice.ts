@@ -15,8 +15,11 @@ export interface FakeVoice extends Voice {
   englishVoice: boolean;
   /** Réponse de canListen. */
   listening: boolean;
-  /** Propositions renvoyées par les prochains appels à listen, une liste par appel ; [] quand c'est vide. */
-  heard: string[][];
+  /**
+   * Réponses des prochains appels à listen, une par appel : une liste de propositions, ou null quand la
+   * reconnaissance n'a pas pu se faire ; [] quand c'est vide.
+   */
+  heard: (string[] | null)[];
   /** Les textes passés à speak, dans l'ordre. */
   spoken(): string[];
 }
@@ -47,7 +50,7 @@ export function fakeVoice(opts: { englishVoice?: boolean; listening?: boolean } 
     },
     async listen() {
       voice.calls.push({ method: 'listen' });
-      return voice.heard.shift() ?? [];
+      return voice.heard.length > 0 ? voice.heard.shift()! : [];
     },
     async openVoiceSetup() {
       voice.calls.push({ method: 'openVoiceSetup' });

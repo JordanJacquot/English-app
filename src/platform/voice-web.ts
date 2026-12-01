@@ -12,7 +12,7 @@ interface Recognition {
   interimResults: boolean;
   onresult: ((e: RecognitionEvent) => void) | null;
   onend: (() => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((e: { error?: string }) => void) | null;
   start(): void;
   stop(): void;
 }
@@ -73,8 +73,8 @@ export function createWebVoice(): Voice {
     async listen() {
       try {
         const Ctor = recognitionCtor();
-        if (!Ctor) return [];
-        return await new Promise<string[]>((resolve) => {
+        if (!Ctor) return null;
+        return await new Promise<string[] | null>((resolve) => {
           let found: string[] = [];
           try {
             const rec = new Ctor();
@@ -87,15 +87,16 @@ export function createWebVoice(): Voice {
                 found = Array.from(first, (a) => a.transcript).filter((t) => t.length > 0);
               }
             };
-            rec.onerror = () => resolve(found);
+            // « no-speech » : rien entendu ; toute autre erreur : la reconnaissance n'a pas pu se faire.
+            rec.onerror = (e) => resolve(e?.error === 'no-speech' ? found : null);
             rec.onend = () => resolve(found);
             rec.start();
           } catch {
-            resolve([]);
+            resolve(null);
           }
         });
       } catch {
-        return [];
+        return null;
       }
     },
 

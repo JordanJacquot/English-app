@@ -8,6 +8,7 @@ import {
   dueItems,
   planDaily,
   planLesson,
+  withoutListen,
   type Card,
   type CardType,
 } from '../../src/core/session';
@@ -251,9 +252,41 @@ describe('séance du jour', () => {
     expect(plan.lessonId).toBeNull();
     expect(plan.cards).toHaveLength(8);
     expect(plan.cards.every((c) => c.type === 'recognize')).toBe(true);
-    const dues = plan.cards.map((c) => p.items[c.item.id].due);
-    const nearest = programItems.map((i) => p.items[i.id].due).sort().slice(0, 8);
-    expect(dues).toEqual(nearest);
+    expect(plan.cards.every((c) => p.items[c.item.id] !== undefined)).toBe(true);
+  });
+
+  it('révision libre : 8 éléments tirés au hasard, jamais plus, sans doublon, autres à une autre graine', () => {
+    const p = finishedProgress();
+    const selections = [1, 2, 3, 4, 5].map((seed) => ids(planDaily(p, today, seeded(seed)).cards));
+    for (const s of selections) {
+      expect(s.length).toBeLessThanOrEqual(MAX_REVIEW);
+      expect(new Set(s).size).toBe(s.length);
+    }
+    const sorted = selections.map((s) => [...s].sort().join(','));
+    expect(new Set(sorted).size).toBeGreaterThan(1);
+  });
+
+  it('révision libre avec moins de 8 éléments appris : tous, une seule fois', () => {
+    const p = emptyProgress();
+    const few = programItems.slice(0, 3);
+    for (const item of few) p.items[item.id] = state(2, addDays(today, 3));
+    p.lessonsDone = lessons.map((l) => l.id);
+    const plan = planDaily(p, today, seeded(4));
+    expect(plan.kind).toBe('review');
+    expect([...ids(plan.cards)].sort()).toEqual(few.map((i) => i.id).sort());
+  });
+
+  it('progression réparée, toutes les leçons marquées faites mais rien d’appris : nouveautés de la première leçon', () => {
+    const p = emptyProgress();
+    p.lessonsDone = lessons.map((l) => l.id);
+    const plan = planDaily(p, today, seeded(1));
+    expect(plan.cards.length).toBeGreaterThan(0);
+    expect(plan.kind).toBe('daily');
+    expect(plan.scored).toBe(true);
+    expect(plan.lessonId).toBe(lessons[0].id);
+    const fresh = lessons[0].items.slice(0, MAX_NEW).map((i) => i.id);
+    expect(ids(plan.cards.filter((c) => c.type === 'discover'))).toEqual(fresh);
+    expect(plan).toEqual(planDaily(emptyProgress(), today, seeded(1)));
   });
 
   it('programme fini mais des éléments à échéance : séance du jour avec révisions seules', () => {
@@ -335,5 +368,33 @@ describe('refaire ou faire une leçon', () => {
 
   it('une leçon inconnue : erreur', () => {
     expect(() => planLesson(emptyProgress(), 'inconnue', seeded(1))).toThrow(Error);
+  });
+});
+
+describe('sans voix anglaise', () => {
+  const key = (c: Card): string => `${c.type}:${c.item.id}`;
+
+  it('séance du jour : plus aucune carte écouter, aucun doublon, le reste inchangé', () => {
+    const p = emptyProgress();
+    const level3 = programItems[0];
+    p.items[level3.id] = state(3, today);
+    p.lessonsDone = [];
+    const plan = planDaily(p, today, seeded(1));
+    expect(count(plan.cards, 'listen')).toBeGreaterThan(0);
+    const out = withoutListen(plan);
+    expect(count(out.cards, 'listen')).toBe(0);
+    expect(new Set(out.cards.map(key)).size).toBe(out.cards.length);
+    // Une révision écouter sans carte reconnaître du même élément devient une carte reconnaître.
+    expect(out.cards.some((c) => c.type === 'recognize' && c.item.id === level3.id)).toBe(true);
+    expect(out.cards.filter((c) => c.type !== 'recognize')).toEqual(plan.cards.filter((c) => c.type !== 'recognize' && c.type !== 'listen'));
+    expect({ ...out, cards: [] }).toEqual({ ...plan, cards: [] });
+  });
+
+  it('une carte écouter dont l’élément a déjà une carte reconnaître est retirée', () => {
+    const plan = planLesson(emptyProgress(), lessons[0].id, seeded(1));
+    const out = withoutListen(plan);
+    expect(count(out.cards, 'listen')).toBe(0);
+    expect(count(out.cards, 'recognize')).toBe(count(plan.cards, 'recognize'));
+    expect(out.cards).toHaveLength(plan.cards.length - count(plan.cards, 'listen'));
   });
 });

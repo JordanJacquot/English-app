@@ -7,13 +7,16 @@ import { seeded } from '../helpers/rng';
 import { T } from '../../src/ui/texts';
 
 const TODAY = '2026-12-01';
-const now = () => new Date(2026, 11, 1, 10, 0, 0);
+/** L'heure du téléphone, modifiable par un test. */
+let clock = new Date(2026, 11, 1, 10, 0, 0);
+const now = () => clock;
 
 let root: HTMLElement;
 let voice: FakeVoice;
 let store: MemoryStore;
 
 beforeEach(() => {
+  clock = new Date(2026, 11, 1, 10, 0, 0);
   document.documentElement.className = '';
   document.body.innerHTML = '<div id="app"></div>';
   root = document.getElementById('app')!;
@@ -23,7 +26,15 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  setVisibility('visible');
 });
+
+function setVisibility(state: 'visible' | 'hidden'): void {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+  document.dispatchEvent(new Event('visibilitychange'));
+}
+
+const voiceChecks = (): number => voice.calls.filter((c) => c.method === 'hasEnglishVoice').length;
 
 async function start(p?: Progress): Promise<App> {
   if (p) await saveProgress(store, p);
@@ -214,6 +225,104 @@ describe('réglages', () => {
   });
 });
 
+describe('son anglais absent', () => {
+  it('sans voix anglaise : un avis calme et « Installer le son », qui ouvre l’installation', async () => {
+    voice.englishVoice = false;
+    const app = await start();
+    await flush();
+    expect(app.hasVoice).toBe(false);
+    expect(root.textContent).toContain(T.home.noVoice);
+    const notice = root.querySelector('.avis-son')!;
+    expect(notice).not.toBeNull();
+    expect(notice.className).not.toContain('etat-faux');
+    button(T.home.installVoice).click();
+    await flush();
+    expect(voice.calls.some((c) => c.method === 'openVoiceSetup')).toBe(true);
+  });
+
+  it('voix anglaise présente : pas d’avis', async () => {
+    const app = await start();
+    await flush();
+    expect(app.hasVoice).toBe(true);
+    expect(root.textContent).not.toContain(T.home.noVoice);
+    expect(root.querySelector('.avis-son')).toBeNull();
+  });
+
+  it('réponse pas encore connue : pas d’avis', async () => {
+    voice.hasEnglishVoice = () => new Promise<boolean>(() => {});
+    const app = await start();
+    await flush();
+    expect(app.hasVoice).toBeNull();
+    expect(root.textContent).not.toContain(T.home.noVoice);
+  });
+
+  it('la vérification ne bloque pas l’accueil', async () => {
+    voice.hasEnglishVoice = () => new Promise<boolean>(() => {});
+    await start();
+    expect(mainButton().textContent).toContain('Commencer');
+  });
+
+  it('au retour dans l’appli, la voix est revérifiée et l’avis disparaît si elle est là', async () => {
+    voice.englishVoice = false;
+    const app = await start();
+    await flush();
+    expect(root.textContent).toContain(T.home.noVoice);
+    voice.englishVoice = true;
+    setVisibility('hidden');
+    setVisibility('visible');
+    await flush();
+    expect(app.hasVoice).toBe(true);
+    expect(root.textContent).not.toContain(T.home.noVoice);
+  });
+
+  it('réglages : « Tester le son » et « Installer la voix anglaise » mettent à jour ce que sait l’appli', async () => {
+    const app = await start();
+    await flush();
+    voice.englishVoice = false;
+    button('Réglages').click();
+    button('Tester le son').click();
+    await flush();
+    expect(app.hasVoice).toBe(false);
+    voice.englishVoice = true;
+    button('Installer la voix anglaise').click();
+    await flush();
+    expect(app.hasVoice).toBe(true);
+    button('Retour').click();
+    expect(root.textContent).not.toContain(T.home.noVoice);
+  });
+});
+
+describe('retour au premier plan', () => {
+  it('accueil resté ouvert la nuit : au retour, de nouveau « Commencer »', async () => {
+    await start({ ...emptyProgress(), lastDailyDone: TODAY });
+    expect(mainButton().textContent).toContain('Continuer');
+    clock = new Date(2026, 11, 2, 8, 0, 0);
+    setVisibility('hidden');
+    expect(mainButton().textContent).toContain('Continuer');
+    setVisibility('visible');
+    expect(mainButton().textContent).toContain('Commencer');
+    expect(root.textContent).not.toContain(T.home.doneToday);
+  });
+
+  it('un seul écouteur : un retour revérifie la voix une seule fois', async () => {
+    await start();
+    await flush();
+    const before = voiceChecks();
+    setVisibility('visible');
+    await flush();
+    expect(voiceChecks()).toBe(before + 1);
+  });
+
+  it('sur un autre écran, le retour ne change pas d’écran', async () => {
+    await start();
+    button('Réglages').click();
+    setVisibility('hidden');
+    setVisibility('visible');
+    await flush();
+    expect(root.querySelector('.ecran.reglages')).not.toBeNull();
+  });
+});
+
 describe('magasin défaillant', () => {
   it("une lecture qui échoue : l'accueil s'affiche quand même", async () => {
     const broken = { get: () => Promise.reject(new Error('lecture')), set: async () => {} };
@@ -230,5 +339,20 @@ describe('magasin défaillant', () => {
     await flush();
     expect(app.progress.settings.textSize).toBe('tres-grand');
     expect(target.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it("un réglage dont l'enregistrement rejette : l'erreur est seulement notée, le choix affiché reste juste", async () => {
+    const app = await start();
+    app.save = () => Promise.reject(new Error('écriture'));
+    button('Réglages').click();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const sizes = [...root.querySelectorAll<HTMLButtonElement>('[data-reglage="textSize"] button')];
+    sizes[2].click();
+    await flush();
+    expect(warn).toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+    expect(sizes[2].getAttribute('aria-pressed')).toBe('false');
+    expect(sizes[1].getAttribute('aria-pressed')).toBe('true');
   });
 });

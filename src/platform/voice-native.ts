@@ -2,6 +2,13 @@ import { SpeechRecognition } from '@capacitor-community/speech-recognition';
 import { TextToSpeech } from '@capacitor-community/text-to-speech';
 import type { Voice } from './voice';
 
+/**
+ * Messages de rejet du module de reconnaissance (Android) qui veulent dire « rien entendu » : ERROR_NO_MATCH et
+ * ERROR_SPEECH_TIMEOUT. Tout autre rejet (réseau, serveur, service occupé, micro, autorisation, module absent) veut
+ * dire que la reconnaissance n'a pas pu se faire.
+ */
+const NOTHING_HEARD = ['No match', 'No speech input'];
+
 export function createNativeVoice(): Voice {
   return {
     async speak(text, opts) {
@@ -47,15 +54,17 @@ export function createNativeVoice(): Voice {
 
     async listen() {
       try {
-        const { matches } = await SpeechRecognition.start({
+        const result: { matches?: string[]; status?: string } = await SpeechRecognition.start({
           language: 'en-US',
           maxResults: 5,
           popup: false,
           partialResults: false,
         });
-        return (matches ?? []).filter((m) => m.length > 0);
-      } catch {
-        return [];
+        if (result.status === 'error') return null;
+        return (result.matches ?? []).filter((m) => m.length > 0);
+      } catch (e) {
+        const message = (e as { message?: unknown } | null | undefined)?.message;
+        return typeof message === 'string' && NOTHING_HEARD.includes(message) ? [] : null;
       }
     },
 

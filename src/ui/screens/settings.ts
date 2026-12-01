@@ -15,6 +15,9 @@ function choiceGroup<V>(
     button({ class: 'bouton choix', text: o.text }, async () => {
       try {
         await choose(o.value);
+      } catch (e) {
+        // L'enregistrement a échoué : le choix reste fait pour cette fois, rien à dire de plus.
+        console.warn(e);
       } finally {
         refresh();
       }
@@ -65,13 +68,17 @@ export function render(app: App, root: HTMLElement, _screen: ScreenOf<'settings'
   const sound = el('section', { class: 'carte', attrs: { 'data-reglage': 'sound' } }, [
     button({ class: 'bouton bouton-secondaire', text: T.settings.testSound }, async () => {
       const hasVoice = await app.voice.hasEnglishVoice();
+      app.hasVoice = hasVoice;
       voiceHelp.replaceChildren();
       if (!hasVoice) {
         voiceHelp.append(
           el('p', { class: 'texte', text: T.settings.noVoice }),
-          button({ class: 'bouton bouton-secondaire', text: T.settings.installVoice }, () =>
-            app.voice.openVoiceSetup(),
-          ),
+          button({ class: 'bouton bouton-secondaire', text: T.settings.installVoice }, async () => {
+            await app.voice.openVoiceSetup();
+            // De retour de l'installation : la voix est peut-être là maintenant.
+            app.hasVoice = await app.voice.hasEnglishVoice();
+            if (app.hasVoice) voiceHelp.replaceChildren();
+          }),
         );
       }
       await app.voice.speak(T.settings.testPhrase, { slow: s().slowVoice });

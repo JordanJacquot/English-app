@@ -9,8 +9,11 @@ export interface Voice {
   hasEnglishVoice(): Promise<boolean>;
   /** Reconnaissance disponible ET autorisation accordée (la demande si besoin). */
   canListen(): Promise<boolean>;
-  /** Propositions en-US, la plus probable d'abord ; [] si rien entendu. */
-  listen(): Promise<string[]>;
+  /**
+   * Propositions en-US, la plus probable d'abord ; [] si rien entendu ; null si la reconnaissance n'a pas pu se
+   * faire (service en erreur, pas d'internet, autorisation perdue). Ne rejette jamais.
+   */
+  listen(): Promise<string[] | null>;
   /** Ouvre l'installation des voix du téléphone ; ne fait rien dans un navigateur. */
   openVoiceSetup(): Promise<void>;
   /** Nom de la première voix anglaise, si connu (information d'essai). */

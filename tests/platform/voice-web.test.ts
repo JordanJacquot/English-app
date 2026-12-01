@@ -65,10 +65,51 @@ describe('voice-web', () => {
     expect(await createWebVoice().hasEnglishVoice()).toBe(true);
   });
 
-  it('canListen rend false sans webkitSpeechRecognition, et listen rend []', async () => {
+  it('canListen rend false sans webkitSpeechRecognition, et listen rend null (rien n’a pu écouter)', async () => {
     const v = createWebVoice();
     expect(await v.canListen()).toBe(false);
-    expect(await v.listen()).toEqual([]);
+    expect(await v.listen()).toBeNull();
+  });
+
+  /** Une reconnaissance qui échoue avec `error`, puis se termine. */
+  function failingRec(error: string) {
+    return class {
+      lang = '';
+      maxAlternatives = 1;
+      interimResults = false;
+      onresult: ((e: unknown) => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: ((e: { error: string }) => void) | null = null;
+      start() {
+        setTimeout(() => {
+          this.onerror?.({ error });
+          this.onend?.();
+        }, 0);
+      }
+      stop() {}
+    };
+  }
+
+  it.each(['network', 'not-allowed', 'service-not-allowed', 'audio-capture', 'aborted', 'language-not-supported'])(
+    'listen rend null quand la reconnaissance échoue (%s)',
+    async (error) => {
+      g.webkitSpeechRecognition = failingRec(error);
+      expect(await createWebVoice().listen()).toBeNull();
+    },
+  );
+
+  it('listen rend [] quand rien n’a été entendu (no-speech)', async () => {
+    g.webkitSpeechRecognition = failingRec('no-speech');
+    expect(await createWebVoice().listen()).toEqual([]);
+  });
+
+  it('listen rend null quand start lève une exception', async () => {
+    g.webkitSpeechRecognition = class {
+      start() {
+        throw new Error('occupé');
+      }
+    };
+    expect(await createWebVoice().listen()).toBeNull();
   });
 
   it('listen rend les propositions, la plus probable d\'abord', async () => {
