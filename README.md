@@ -2,17 +2,22 @@
 
 Une appli Android pour apprendre l'anglais tout doucement, quand on part de zéro.
 
-Elle est pensée pour une personne francophone, grande débutante en anglais et pas très à l'aise avec un téléphone :
+Elle est pensée pour une personne francophone, débutante en anglais et pas très à l'aise avec un téléphone :
 gros texte, gros boutons, tout est expliqué en français avec des mots simples, et rien ne met jamais en échec.
 
 ## Ce que fait l'appli
 
 - Une séance par jour d'environ 5 minutes, lancée par un seul gros bouton.
 - Chaque mot et chaque phrase s'écoutent, à vitesse normale ou lente.
-- On répète à voix haute, et l'appli dit si on a été comprise.
+- On répète à voix haute, et l'appli dit si elle a bien compris.
 - Les mots déjà vus reviennent tout seuls au bon moment, sans rien régler.
-- 30 leçons en 6 thèmes : premiers mots, se présenter, chiffres, jours et heure, au café et au restaurant, en voyage,
-  discuter.
+- 30 leçons rangées en 6 thèmes :
+  1. Premiers mots
+  2. Se présenter
+  3. Chiffres, jours et heure
+  4. Au café et au restaurant
+  5. En voyage
+  6. Discuter
 - Elle marche sans internet (sauf la reconnaissance de la voix, voir plus bas).
 - Pas de publicité, pas de compte, pas d'argent, aucun message qui culpabilise.
 
@@ -31,14 +36,14 @@ gros texte, gros boutons, tout est expliqué en français avec des mots simples,
 
 Il faut un téléphone Android 9 ou plus récent. L'installation se fait en quelques minutes, par la personne qui aide.
 
-1. Sur le téléphone, ouvrir la page des versions du dépôt (la section « Releases », ou « Versions »), et choisir la
-   version la plus récente.
-2. Toucher le fichier qui se termine par `.apk` pour le télécharger.
-3. Quand le téléphone prévient qu'un fichier de ce type peut être risqué, accepter de le garder.
-4. Ouvrir le fichier téléchargé. Si le téléphone demande l'autorisation d'installer des applis de cette source, l'accorder
-   (un réglage à cocher, puis revenir en arrière).
+1. Sur le téléphone, ouvrir la page de téléchargement du projet (sur la page du projet, la partie « Releases » ou
+   « Versions »), puis choisir la version la plus récente, celle qui est tout en haut.
+2. Toucher le fichier dont le nom se termine par `.apk` : il se télécharge.
+3. Si le téléphone prévient que ce fichier peut être risqué, répondre qu'on veut le garder.
+4. Ouvrir le fichier téléchargé. Le téléphone peut dire qu'il bloque les applis qui ne viennent pas du Play Store :
+   toucher « Paramètres », activer l'interrupteur, puis revenir en arrière.
 5. Toucher « Installer », puis « Ouvrir ».
-6. Au premier essai du micro, accepter l'autorisation d'utiliser le micro.
+6. La première fois qu'on touche le micro dans l'appli, le téléphone demande s'il peut l'utiliser : répondre oui.
 
 **Pour mettre à jour** : on fait exactement pareil avec la nouvelle version, par-dessus l'ancienne. Rien à désinstaller,
 et la progression est conservée.
@@ -79,3 +84,4 @@ Ce projet est sous licence MIT (voir le fichier `LICENSE`).
 
 Le dossier `.claude/skills` contient une copie des skills Superpowers, eux aussi sous licence MIT
 (voir `.claude/skills/LICENCE-superpowers.txt`). Ils servent à la méthode de travail, pas à l'appli.
+C'est une copie d'un projet tiers gardée telle quelle : sa typographie (tirets longs compris) n'est pas celle du projet.

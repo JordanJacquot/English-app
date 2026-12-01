@@ -16,6 +16,8 @@ Appli Android pour apprendre l'anglais quand on est grand débutant francophone.
 - Une personne grande débutante en anglais, pas à l'aise avec la technique, sur téléphone Android.
 - Ses envies : voyager, discuter, comprendre (films, chansons), et le plaisir d'apprendre.
 - Interface en français, mots simples, gros texte, gros boutons, aucun tiret long, rien de technique à faire.
+- La règle « aucun tiret long » vaut pour l'appli, son contenu et les fichiers propres au projet, pas pour la copie
+  tierce gardée telle quelle dans `.claude/skills`.
 
 ## Règles de travail
 - Répondre en français.
