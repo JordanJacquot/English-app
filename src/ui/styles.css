@@ -1,0 +1,302 @@
+/*
+  Habillage de l'appli : clair, chaleureux, calme. Une seule colonne de 480 px au plus, centrée.
+
+  Taille du texte : une classe sur <html> règle la base (taille-normal 20 px, taille-grand 23 px,
+  taille-tres-grand 27 px) ; toutes les autres tailles sont en rem.
+
+  Variables (dans :root) :
+    couleurs  --fond --surface --texte --texte-doux --accent --accent-fonce --sur-accent --bord
+              --juste --juste-fond --faux --faux-fond --focus
+    formes    --rayon --rayon-petit
+    espaces   --espace-1 (0.25rem) --espace-2 (0.5rem) --espace-3 (1rem) --espace-4 (1.5rem) --espace-5 (2.5rem)
+
+  Classes à réutiliser :
+    .ecran              une page : colonne centrée, espacée, marges de sécurité du téléphone
+    .titre              grand titre de page (h1) ; .sous-titre : titre d'une carte (h2)
+    .texte, .aide       paragraphe normal ; texte d'aide plus doux
+    .carte              bloc blanc arrondi qui regroupe un contenu
+    .bouton             bouton de base : pleine largeur, 56 px de haut au moins, arrondi
+    .bouton-principal   avec .bouton : le gros bouton coloré (contient .bouton-titre et .bouton-aide)
+    .bouton-secondaire  avec .bouton : bouton blanc bordé de la couleur principale
+    .lien               bouton discret, souligné, sans cadre (mais 56 px de haut pour le doigt)
+    .liens              rangée de .lien, l'un à côté de l'autre
+    .groupe-choix       rangée de .choix qui passe à la ligne si besoin
+    .choix              avec .bouton : une réponse ou une valeur ; [aria-pressed="true"] = choisi
+    .etat-juste         sur un .choix ou un message : bonne réponse, vert calme
+    .etat-faux          sur un .choix ou un message : réponse fausse, ambre doux (jamais de rouge)
+    .barre              barre de progression : un <div class="barre"> contenant un <div> dont la largeur
+                        (style.width en %) montre l'avancée
+    .compteurs, .compteur, .bravo   éléments de l'accueil
+*/
+
+:root {
+  --fond: #fbf6ee;
+  --surface: #ffffff;
+  --texte: #2b2622;
+  --texte-doux: #5c534b;
+  --accent: #1f5f8b;
+  --accent-fonce: #164867;
+  --sur-accent: #ffffff;
+  --bord: #d9cfc2;
+  --juste: #23683f;
+  --juste-fond: #e3f3e8;
+  --faux: #7a4b00;
+  --faux-fond: #fdf0d5;
+  --focus: #e0a100;
+
+  --rayon: 1rem;
+  --rayon-petit: 0.6rem;
+
+  --espace-1: 0.25rem;
+  --espace-2: 0.5rem;
+  --espace-3: 1rem;
+  --espace-4: 1.5rem;
+  --espace-5: 2.5rem;
+
+  color-scheme: light;
+  font-size: 23px;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+html.taille-normal {
+  font-size: 20px;
+}
+html.taille-grand {
+  font-size: 23px;
+}
+html.taille-tres-grand {
+  font-size: 27px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--fond);
+  color: var(--texte);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif;
+  font-size: 1rem;
+  line-height: 1.4;
+  overflow-wrap: break-word;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Page */
+
+.ecran {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-4);
+  width: 100%;
+  max-width: 480px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: calc(var(--espace-4) + env(safe-area-inset-top)) calc(var(--espace-3) + env(safe-area-inset-right))
+    calc(var(--espace-4) + env(safe-area-inset-bottom)) calc(var(--espace-3) + env(safe-area-inset-left));
+}
+
+.titre {
+  font-size: 1.6rem;
+  line-height: 1.2;
+  font-weight: 700;
+}
+
+.sous-titre {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.texte {
+  font-size: 1rem;
+}
+
+.aide {
+  font-size: 0.9rem;
+  color: var(--texte-doux);
+}
+
+.carte {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-3);
+  padding: var(--espace-4) var(--espace-3);
+  background: var(--surface);
+  border: 1px solid var(--bord);
+  border-radius: var(--rayon);
+}
+
+/* Boutons */
+
+.bouton {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 56px;
+  padding: var(--espace-2) var(--espace-3);
+  border: 2px solid var(--accent);
+  border-radius: var(--rayon);
+  background: var(--surface);
+  color: var(--accent-fonce);
+  font: inherit;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bouton:active {
+  background: #eef4f8;
+}
+
+.bouton-principal {
+  min-height: 8rem;
+  gap: var(--espace-1);
+  padding: var(--espace-4) var(--espace-2);
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--sur-accent);
+  box-shadow: 0 4px 0 var(--accent-fonce);
+}
+
+.bouton-principal:active {
+  background: var(--accent-fonce);
+}
+
+.bouton-titre {
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.bouton-aide {
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.bouton-secondaire {
+  background: var(--surface);
+  color: var(--accent-fonce);
+}
+
+.lien {
+  min-height: 56px;
+  padding: var(--espace-2) var(--espace-3);
+  border: none;
+  border-radius: var(--rayon-petit);
+  background: none;
+  color: var(--accent-fonce);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.liens {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--espace-2);
+}
+
+.groupe-choix {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espace-2);
+}
+
+.groupe-choix > .choix {
+  flex: 1 1 6rem;
+  width: auto;
+}
+
+.choix[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--sur-accent);
+}
+
+.etat-juste,
+.choix.etat-juste {
+  border-color: var(--juste);
+  background: var(--juste-fond);
+  color: var(--juste);
+}
+
+.etat-faux,
+.choix.etat-faux {
+  border-color: var(--faux);
+  background: var(--faux-fond);
+  color: var(--faux);
+}
+
+.barre {
+  width: 100%;
+  height: 0.6rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--bord);
+}
+
+.barre > div {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+/* Focus visible au clavier, sur tout ce qui se touche */
+
+:focus-visible {
+  outline: 4px solid var(--focus);
+  outline-offset: 3px;
+}
+
+/* Accueil */
+
+.compteurs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-1);
+  font-size: 1.1rem;
+}
+
+.bravo {
+  padding: var(--espace-3);
+  border-radius: var(--rayon);
+  background: var(--juste-fond);
+  color: var(--juste);
+  font-weight: 700;
+  text-align: center;
+}
+
+.accueil .liens {
+  margin-top: auto;
+}
+
+.aide-voix {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-3);
+}
+
+.aide-voix:empty {
+  display: none;
+}
