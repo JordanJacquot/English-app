@@ -144,6 +144,37 @@ describe('déroulé', () => {
     expect(s.results).toHaveLength(16);
   });
 
+  it('une carte ratée revient avant le jeu final : le jeu reste la dernière carte jouée', () => {
+    for (const game of ['match', 'memory'] as const) {
+      const cards = [card(1, 'recognize'), card(2, 'truefalse'), card(3, 'gap'), card(4, game)];
+      const order: string[] = [];
+      const s = play(startRunner(plan(cards, 'daily')), (c) => {
+        order.push(`${c.type}:${c.item.id}`);
+        return c.item.id !== 'i2';
+      });
+      expect(order).toEqual(['recognize:i1', 'truefalse:i2', `gap:i3`, 'truefalse:i2', `${game}:i4`]);
+      expect(s.done).toBe(true);
+    }
+  });
+
+  it('le jeu ne prend aucune place de remise : autant de remises avec et sans jeu', () => {
+    /** Nombre de cartes remises quand tout est raté. */
+    const requeued = (cards: Card[]): number => {
+      const s = play(startRunner(plan(cards, 'daily')), () => false);
+      return s.shown - cards.length;
+    };
+    for (const n of [16, 17, 18, 19, 20]) {
+      const scored = Array.from({ length: n }, (_, k) => card(k, k % 2 === 0 ? 'recognize' : 'gap'));
+      const withGame = [...scored, card(99, 'match')];
+      expect(requeued(withGame), `${n} cartes`).toBe(requeued(scored));
+      expect(requeued(scored)).toBe(HARD_CAP - n);
+      // Et le jeu est joué en dernier.
+      const order: string[] = [];
+      play(startRunner(plan(withGame, 'daily')), (c) => (order.push(c.type), false));
+      expect(order.at(-1)).toBe('match');
+    }
+  });
+
   it('plafonne aussi en révision, mais pas en leçon', () => {
     const cards = Array.from({ length: 16 }, (_, n) => card(n, 'recognize'));
     expect(play(startRunner(plan(cards, 'review')), () => false).shown).toBe(20);
@@ -162,6 +193,18 @@ describe('déroulé', () => {
     s = next(answer(s, true));
     expect(s.done).toBe(true);
     expect(s.results.map((r) => r.itemId)).toEqual(['i1', 'i3']);
+  });
+
+  it('skipCard sur la première carte : la suivante devient courante, rien n’est noté', () => {
+    let s = startRunner(plan([card(1, 'gap'), card(2, 'recognize'), card(3, 'listen')], 'daily'));
+    s = skipCard(s);
+    expect(s.queue.map((c) => c.item.id)).toEqual(['i2', 'i3']);
+    expect(currentCard(s)?.item.id).toBe('i2');
+    expect(s.index).toBe(0);
+    expect(s.results).toEqual([]);
+    expect(s.done).toBe(false);
+    s = play(s, () => true);
+    expect(s.results.map((r) => r.itemId)).toEqual(['i2', 'i3']);
   });
 
   it('skipCard sur la dernière carte finit la séance ; sans effet après la réponse ou à la fin', () => {

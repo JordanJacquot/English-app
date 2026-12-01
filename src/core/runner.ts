@@ -1,6 +1,6 @@
 import type { Card, CardResult, CardType, SessionPlan } from './session';
 
-/** Cartes montrées au plus dans une séance du jour ou de révision. */
+/** Cartes montrées au plus dans une séance du jour ou de révision, jeu du jour non compris. */
 export const HARD_CAP = 20;
 
 export interface RunnerState {
@@ -43,7 +43,12 @@ export function currentCard(s: RunnerState): Card | null {
   return s.done ? null : (s.queue[s.index] ?? null);
 }
 
-/** Note la carte courante ; une carte ratée est remise une fois en fin de file. */
+const isGame = (c: Card): boolean => c.type === 'match' || c.type === 'memory';
+
+/**
+ * Note la carte courante ; une carte ratée est remise une fois en fin de file, avant le jeu du jour qui reste la
+ * dernière carte. Le plafond compte les cartes hors jeux : le jeu ne prend la place d'aucune remise.
+ */
 export function answer(s: RunnerState, correct: boolean): RunnerState {
   const card = currentCard(s);
   if (card === null || s.answered) return s;
@@ -54,8 +59,11 @@ export function answer(s: RunnerState, correct: boolean): RunnerState {
   const results = [...s.results, { itemId: card.item.id, type: card.type, correct: ok }];
   let queue = s.queue;
   const capped = s.plan.kind !== 'lesson';
-  if (!ok && REQUEUED.has(card.type) && (!capped || s.queue.length + 1 <= HARD_CAP)) {
-    queue = [...s.queue, card];
+  const counted = s.queue.filter((c) => !isGame(c)).length;
+  if (!ok && REQUEUED.has(card.type) && (!capped || counted + 1 <= HARD_CAP)) {
+    let at = s.queue.length;
+    while (at > s.index + 1 && isGame(s.queue[at - 1])) at--;
+    queue = [...s.queue.slice(0, at), card, ...s.queue.slice(at)];
   }
   return { ...s, results, queue, answered: true };
 }

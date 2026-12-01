@@ -41,17 +41,93 @@ function bare(word: string): string {
   return word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
 }
 
+/**
+ * Les noms propres, par famille : ils gardent toujours leur majuscule. Les jours et les mois, `I`, et les pays,
+ * villes, nationalités ou langues présents dans le contenu (thèmes et conversations).
+ */
+export const PROPER_NAMES: Readonly<Record<string, readonly string[]>> = {
+  day: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+  month: [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ],
+  pronoun: ['I'],
+  place: ['France', 'London'],
+  nationality: ['French', 'English'],
+};
+
+/**
+ * Les paires de mots qu'on confond (sens proche), en minuscules : jamais proposés l'un contre l'autre, ni dans le
+ * mot manquant ni dans vrai ou faux.
+ */
+export const CONFUSABLE: readonly (readonly [string, string])[] = [
+  ['like', 'love'],
+  ['ok', 'yes'],
+  ['mean', 'say'],
+  ['sorry', 'excuse me'],
+];
+
 const programItems = (): Item[] => allLessons().flatMap((l) => l.items);
 const programWords = (): Item[] => programItems().filter((i) => i.kind === 'word');
 
+/** L'anglais comparé aux paires : minuscules, sans ponctuation autour (« OK » donne « ok »). */
+const pairKey = (en: string): string => norm(bare(en));
+
+function confusable(a: string, b: string): boolean {
+  const [x, y] = [pairKey(a), pairKey(b)];
+  return CONFUSABLE.some(([p, q]) => (p === x && q === y) || (p === y && q === x));
+}
+
+/** La famille d'un nom propre, ou null pour un mot ordinaire. */
+function properFamily(word: string): string | null {
+  const w = norm(word);
+  for (const [family, names] of Object.entries(PROPER_NAMES)) if (names.some((n) => norm(n) === w)) return family;
+  return null;
+}
+
+/** Les mots d'un texte français : minuscules, sans accents, sans ponctuation. */
+function frenchWords(text: string): string[] {
+  return text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w !== '');
+}
+
+/**
+ * Vrai si le français `fr` d'un mauvais choix se lit dans la traduction : lui tout entier, ou l'un de ses mots de
+ * plus de trois lettres (« Dire » dans « Qu'est-ce que ça veut dire ? »).
+ */
+function frenchClash(fr: string, translation: string[]): boolean {
+  const words = frenchWords(fr);
+  if (words.length > 0 && ` ${translation.join(' ')} `.includes(` ${words.join(' ')} `)) return true;
+  return words.some((w) => w.length > 3 && translation.includes(w));
+}
+
 /**
  * Juste une fois sur deux : la traduction de l'élément, sinon celle d'un autre élément de la même leçon et de la
- * même sorte, jamais de même sens (même français ou même anglais, comme pour les choix multiples).
+ * même sorte, jamais de même sens (même français ou même anglais, comme pour les choix multiples), jamais le
+ * partenaire d'une paire de CONFUSABLE.
  * `choices` contient le seul français montré.
  */
 export function trueFalseCard(item: Item, rng: Rng): Card {
   const others = (lessonOf(item.id)?.items ?? []).filter(
-    (o) => o.kind === item.kind && norm(o.fr) !== norm(item.fr) && norm(o.en) !== norm(item.en),
+    (o) =>
+      o.kind === item.kind &&
+      norm(o.fr) !== norm(item.fr) &&
+      norm(o.en) !== norm(item.en) &&
+      !confusable(o.en, item.en),
   );
   const right = rng() < 0.5;
   const shown = right || others.length === 0 ? item.fr : pick(others, rng).fr;
@@ -78,64 +154,77 @@ export function gapCandidates(item: Item): number[] {
   return out;
 }
 
-/** Les mots qui gardent leur majuscule au milieu d'une phrase du programme (I, les noms de pays, de langues...). */
-function properNames(): Set<string> {
-  const out = new Set(['i']);
-  for (const item of programItems()) {
-    if (item.kind !== 'phrase') continue;
-    for (const t of tokens(item).slice(1)) {
-      const w = bare(t);
-      if (w !== '' && w[0] !== w[0].toLowerCase()) out.add(norm(w));
-    }
-  }
-  return out;
-}
-
 const startsUpper = (w: string): boolean => w[0] !== w[0].toLowerCase();
 
-/**
- * Une phrase avec un trou et trois mots au choix, dont le bon. Le trou est tiré parmi `gapCandidates`. Les deux
- * autres mots sont des mots seuls du programme, absents de la phrase, jamais de même sens que le mot attendu, pris
- * dans la même leçon, puis le même thème, puis tout le programme. Ils prennent la majuscule du mot attendu, pour que
- * la casse ne trahisse pas la réponse ; un nom propre n'est jamais mis en minuscule (il est alors écarté).
- * null si la phrase n'a pas de mot candidat, ou s'il manque des mots pour les autres choix.
- */
-export function gapCard(item: Item, rng: Rng): Card | null {
-  const candidates = gapCandidates(item);
-  if (candidates.length === 0) return null;
-  const gapIndex = pick(candidates, rng);
-  const answer = bare(tokens(item)[gapIndex]);
-  const upper = startsUpper(answer);
+/** Un mauvais choix possible pour un trou : sa clé (sans casse) et le mot tel qu'il sera montré. */
+interface GapOption {
+  key: string;
+  shown: string;
+}
 
+/**
+ * Les mauvais choix permis pour le trou au rang `gapIndex`, par réserve dans l'ordre de préférence (la leçon, le
+ * thème, tout le programme). Ne dépend pas du hasard.
+ */
+function gapOptions(item: Item, gapIndex: number): GapOption[][] {
+  const answer = bare(tokens(item)[gapIndex]);
+  const family = properFamily(answer);
+  const upper = startsUpper(answer);
   const inPhrase = new Set(tokens(item).map((t) => norm(bare(t))));
+  const translation = frenchWords(item.fr);
   const sameMeaning = new Set(
     programWords()
       .filter((w) => norm(w.en) === norm(answer))
       .map((w) => norm(w.fr)),
   );
-  const proper = properNames();
   const lesson = lessonOf(item.id);
   const theme = THEMES.find((t) => t.id === lesson?.themeId);
   const pools: Item[][] = [lesson?.items ?? [], theme?.lessons.flatMap((l) => l.items) ?? [], programItems()];
 
+  return pools.map((pool) =>
+    pool.flatMap((other): GapOption[] => {
+      if (other.kind !== 'word') return [];
+      const word = bare(other.en);
+      const key = norm(word);
+      if (word === '' || word.includes(' ') || key === norm(answer) || inPhrase.has(key)) return [];
+      if (sameMeaning.has(norm(other.fr)) || frenchClash(other.fr, translation) || confusable(word, answer)) return [];
+      // Un nom propre seulement contre un nom propre de sa famille, toujours avec sa majuscule.
+      const otherFamily = properFamily(word);
+      if (otherFamily !== family) return [];
+      if (family !== null) return [{ key, shown: word }];
+      // Un mot ordinaire prend la casse de la première lettre du mot attendu, pour que la casse ne trahisse rien.
+      if (word.slice(1) !== word.slice(1).toLowerCase()) return upper ? [{ key, shown: word }] : [];
+      return [{ key, shown: (upper ? word[0].toUpperCase() : word[0].toLowerCase()) + word.slice(1) }];
+    }),
+  );
+}
+
+/**
+ * Une phrase avec un trou et trois mots au choix, dont le bon. Le trou est tiré parmi les `gapCandidates` qui ont
+ * au moins deux mauvais choix permis. Un mauvais choix est un mot seul du programme, absent de la phrase, jamais de
+ * même sens que le mot attendu, jamais lisible dans la traduction de la phrase, jamais son partenaire dans
+ * CONFUSABLE ; il vient de la même leçon, puis du même thème, puis de tout le programme. Un mot ordinaire prend la
+ * majuscule du mot attendu ; un nom propre n'est proposé que contre un nom propre de sa famille (jours avec jours).
+ * null si aucun trou ne peut être rempli ainsi.
+ */
+export function gapCard(item: Item, rng: Rng): Card | null {
+  const viable = gapCandidates(item)
+    .map((gapIndex) => ({ gapIndex, pools: gapOptions(item, gapIndex) }))
+    .filter(({ pools }) => new Set(pools.flat().map((o) => o.key)).size >= 2);
+  if (viable.length === 0) return null;
+  const { gapIndex, pools } = pick(viable, rng);
+  const answer = bare(tokens(item)[gapIndex]);
+
   const taken = new Set([norm(answer)]);
   const wrong: string[] = [];
   for (const pool of pools) {
-    for (const other of shuffle(pool, rng)) {
+    for (const option of shuffle(pool, rng)) {
       if (wrong.length === 2) break;
-      if (other.kind !== 'word') continue;
-      const word = bare(other.en);
-      if (word === '' || word.includes(' ')) continue;
-      if (inPhrase.has(norm(word)) || taken.has(norm(word)) || sameMeaning.has(norm(other.fr))) continue;
-      let shown: string;
-      if (upper) shown = word[0].toUpperCase() + word.slice(1);
-      else if (proper.has(norm(word)) || word.slice(1) !== word.slice(1).toLowerCase()) continue;
-      else shown = word[0].toLowerCase() + word.slice(1);
-      taken.add(norm(word));
-      wrong.push(shown);
+      if (taken.has(option.key)) continue;
+      taken.add(option.key);
+      wrong.push(option.shown);
     }
   }
-  if (wrong.length < 2) return null;
   return { type: 'gap', item, choices: shuffle([answer, ...wrong], rng), gapIndex };
 }
 

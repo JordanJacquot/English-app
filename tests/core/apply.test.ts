@@ -83,13 +83,17 @@ describe('report des résultats', () => {
     expect(both.items[id].level).toBe(4);
   });
 
-  it('un jeu raté ne change aucun niveau, seul ou avec une autre carte', () => {
+  it('un jeu, raté ou réussi, ne change aucun niveau, seul ou avec une autre carte', () => {
     for (const type of ['match', 'memory'] as const) {
       const base = oneDue(3);
       const plan = planDaily(base, today, seeded(1));
       const id = programItems[0].id;
-      const out = applySession(base, plan, [{ itemId: id, type, correct: false }], today, true);
-      expect(out.items[id]).toEqual(base.items[id]);
+      // Appris, à revoir aujourd'hui, niveau 3 : compté, un échec le ramènerait à 1, une réussite le monterait à 4.
+      expect(base.items[id]).toEqual(state(3, today));
+      for (const correct of [false, true]) {
+        const out = applySession(base, plan, [{ itemId: id, type, correct }], today, true);
+        expect(out.items[id]).toEqual(state(3, today));
+      }
       const both = applySession(
         base,
         plan,

@@ -6,6 +6,8 @@ import {
   MATCH_UNLOCK,
   MEMORY_PAIRS,
   MEMORY_UNLOCK,
+  CONFUSABLE,
+  PROPER_NAMES,
   UNSCORED,
   canSpell,
   gameCard,
@@ -28,6 +30,21 @@ const words = program.filter((i) => i.kind === 'word');
 const phrases = program.filter((i) => i.kind === 'phrase');
 const norm = (t: string): string => t.trim().toLowerCase();
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
+
+/** Le français normalisé comme pour la règle du mot manquant : minuscules, sans accents, sans ponctuation. */
+const frWords = (t: string): string[] =>
+  t
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w !== '');
+const key = (en: string): string => norm(en.replace(/[^\p{L}' ]/gu, ''));
+const partners = (en: string): string[] =>
+  CONFUSABLE.flatMap(([a, b]) => (a === key(en) ? [b] : b === key(en) ? [a] : []));
+const familyOf = (w: string): string | null =>
+  Object.entries(PROPER_NAMES).find(([, list]) => list.some((x) => norm(x) === norm(w)))?.[0] ?? null;
+const PROPER = Object.values(PROPER_NAMES).flat().map(norm);
 
 const fake = (en: string, kind: Item['kind'] = 'phrase'): Item => ({ id: `faux-${en}`, en, fr: 'faux', say: 'faux', kind });
 
@@ -76,6 +93,27 @@ describe('vrai ou faux', () => {
     }
   });
 
+  it('le faux français ne vient jamais du partenaire d’une paire qu’on confond (OK et Yes, Like et Love...)', () => {
+    let checked = 0;
+    for (const item of program) {
+      if (partners(item.en).length === 0) continue;
+      for (const seed of [...SEEDS, 9, 10, 11, 12, 13, 14, 15, 16]) {
+        const shown = trueFalseCard(item, seeded(seed)).choices[0];
+        if (shown === item.fr) continue;
+        checked++;
+        const from = lessonOf(item.id)!.items.filter((o) => o.fr === shown).map((o) => key(o.en));
+        for (const partner of partners(item.en)) expect(from, item.en).not.toContain(partner);
+      }
+    }
+    expect(checked).toBeGreaterThan(10);
+    const ok = words.find((w) => w.en === 'OK')!;
+    const yes = words.find((w) => w.en === 'Yes')!;
+    for (let seed = 1; seed <= 40; seed++) {
+      expect(trueFalseCard(ok, seeded(seed)).choices[0]).not.toBe(yes.fr);
+      expect(trueFalseCard(yes, seeded(seed)).choices[0]).not.toBe(ok.fr);
+    }
+  });
+
   it('juste à peu près une fois sur deux', () => {
     let right = 0;
     const rng = seeded(11);
@@ -109,6 +147,8 @@ describe('mot manquant', () => {
 
   it('pour chaque phrase : null, ou 3 choix distincts dont un seul redonne la phrase', () => {
     let made = 0;
+    /** Les phrases qui ont un mot candidat mais aucun trou qu'on puisse remplir honnêtement. */
+    const refused = new Set<string>();
     for (const item of phrases) {
       const cands = gapCandidates(item);
       for (const seed of SEEDS) {
@@ -117,7 +157,10 @@ describe('mot manquant', () => {
           expect(card).toBeNull();
           continue;
         }
-        if (card === null) continue;
+        if (card === null) {
+          refused.add(item.en);
+          continue;
+        }
         made++;
         expect(card.type).toBe('gap');
         expect(card.item).toBe(item);
@@ -149,7 +192,78 @@ describe('mot manquant', () => {
         }
       }
     }
-    expect(made).toBeGreaterThan(phrases.length);
+    // Avec un candidat mais sans carte : un nom propre sans assez d'autres de sa famille (I, France, French).
+    expect([...refused].sort()).toEqual(['I am French.', 'I am from France.', 'I have a reservation.']);
+    const withCandidate = phrases.filter((i) => gapCandidates(i).length > 0);
+    expect(made).toBe((withCandidate.length - refused.size) * SEEDS.length);
+  });
+
+  it('noms propres : jamais en minuscules, jamais contre un mot ordinaire ; contre la même famille seulement', () => {
+    expect(PROPER_NAMES.day).toHaveLength(7);
+    expect(PROPER_NAMES.month).toHaveLength(12);
+    for (const w of ['I', 'France', 'French', 'English', 'London', 'Monday']) expect(familyOf(w)).not.toBeNull();
+    let properAnswers = 0;
+    for (const item of phrases) {
+      for (const seed of SEEDS) {
+        const card = gapCard(item, seeded(seed));
+        if (card === null) continue;
+        const answer = gapAnswer(card);
+        const family = familyOf(answer);
+        for (const c of card.choices) {
+          // Un nom propre garde toujours sa majuscule.
+          if (PROPER.includes(norm(c))) expect(c[0], c).toBe(c[0].toUpperCase());
+        }
+        for (const c of card.choices.filter((x) => x !== answer)) {
+          expect(familyOf(c), `${item.en} : ${c}`).toBe(family);
+        }
+        if (family !== null) properAnswers++;
+      }
+    }
+    expect(properAnswers).toBeGreaterThan(0);
+  });
+
+  it('jamais deux bonnes réponses : ni un mot dont le français est dans la traduction, ni une paire qu’on confond', () => {
+    let checked = 0;
+    for (const item of phrases) {
+      const translation = frWords(item.fr);
+      const joined = ` ${translation.join(' ')} `;
+      for (const seed of SEEDS) {
+        const card = gapCard(item, seeded(seed));
+        if (card === null) continue;
+        const answer = gapAnswer(card);
+        for (const c of card.choices.filter((x) => x !== answer)) {
+          checked++;
+          for (const w of words.filter((x) => key(x.en) === norm(c))) {
+            const f = frWords(w.fr);
+            expect(joined.includes(` ${f.join(' ')} `), `${item.en} : ${c} (${w.fr})`).toBe(false);
+            for (const part of f.filter((x) => x.length > 3)) expect(translation, `${item.en} : ${c}`).not.toContain(part);
+          }
+          expect(partners(answer), `${item.en} : ${c}`).not.toContain(norm(c));
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(phrases.length);
+    // Les cas relevés en relecture.
+    const mean = phrases.find((i) => i.en === 'What does it mean?')!;
+    const likeDogs = phrases.find((i) => i.en === 'I like dogs.')!;
+    const likeCold = phrases.find((i) => i.en === "I don't like the cold.")!;
+    for (let seed = 1; seed <= 30; seed++) {
+      expect(gapCard(mean, seeded(seed))?.choices ?? []).not.toContain('say');
+      for (const p of [likeDogs, likeCold]) {
+        const card = gapCard(p, seeded(seed));
+        if (card && gapAnswer(card) === 'like') expect(card.choices).not.toContain('love');
+      }
+    }
+  });
+
+  it('les paires qu’on confond', () => {
+    const pairs = CONFUSABLE.map(([a, b]) => [a, b].sort().join('/'));
+    expect(pairs).toContain('like/love');
+    expect(pairs).toContain('ok/yes');
+    for (const [a, b] of CONFUSABLE) {
+      expect(a).toBe(norm(a));
+      expect(b).toBe(norm(b));
+    }
   });
 
   it('les deux autres choix viennent de la même leçon quand elle en a assez', () => {
