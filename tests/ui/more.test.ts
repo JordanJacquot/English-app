@@ -3,6 +3,7 @@ import { startApp, type App } from '../../src/ui/app';
 import { emptyProgress, loadProgress, saveProgress, type Progress } from '../../src/core/progress';
 import { allLessons, THEMES } from '../../src/content';
 import type { Lesson } from '../../src/content/types';
+import { DIALOGUES } from '../../src/content/dialogues';
 import { fakeVoice, type FakeVoice } from '../helpers/fake-voice';
 import { memoryStore, type MemoryStore } from '../helpers/memory-store';
 import { flush, playSessionToEnd } from '../helpers/play';
@@ -123,6 +124,78 @@ describe('Parcours : dessin et barre d’onglets', () => {
   it('la pastille est décorative pour le lecteur d’écran', async () => {
     await open();
     expect(badge(lessons[0]).getAttribute('aria-hidden')).toBe('true');
+  });
+});
+
+describe('Parcours : les petites conversations', () => {
+  const convRow = (id: string): HTMLElement => {
+    const r = root.querySelector<HTMLElement>(`[data-conversation="${id}"]`);
+    if (!r) throw new Error(`pas de ligne pour la conversation ${id}`);
+    return r;
+  };
+  const convButtons = (id: string): string[] =>
+    [...convRow(id).querySelectorAll('button')].map((b) => (b.textContent ?? '').trim());
+
+  it('une ligne juste après la leçon 3 et la leçon 5 de chaque thème, douze en tout', async () => {
+    await open();
+    expect(root.querySelectorAll('[data-conversation]')).toHaveLength(DIALOGUES.length);
+    for (const d of DIALOGUES) {
+      const theme = THEMES.find((t) => t.id === d.themeId)!;
+      const rank = theme.lessons.findIndex((l) => l.id === d.afterLesson);
+      expect(rank === 2 || rank === 4, d.id).toBe(true);
+      expect(row(theme.lessons[rank]).nextElementSibling).toBe(convRow(d.id));
+      const r = convRow(d.id);
+      expect(r.querySelector('.conversation-mot')!.textContent).toBe(T.more.conversation);
+      expect(r.querySelector('.lecon-titre')!.textContent).toBe(fr(d.title));
+      expect(r.querySelector('.lecon-pastille svg')!.getAttribute('data-icone')).toBe('bubble');
+    }
+  });
+
+  it('« Bientôt », sans bouton, tant que sa leçon n’est pas faite', async () => {
+    await open(doneProgress(lessons.slice(0, 2)));
+    for (const d of DIALOGUES) {
+      expect(convRow(d.id).dataset.etat).toBe('a-venir');
+      expect(convRow(d.id).querySelector('.lecon-etat')!.textContent).toBe(T.more.soon);
+      expect(convButtons(d.id)).toEqual([]);
+    }
+  });
+
+  it('« Jouer » quand sa leçon est faite ; le bouton ouvre la conversation', async () => {
+    await open(doneProgress(lessons.slice(0, 3)));
+    const first = DIALOGUES[0];
+    expect(convRow(first.id).dataset.etat).toBe('ouverte');
+    expect(convButtons(first.id)).toEqual([T.more.play]);
+    expect(convRow(first.id).querySelector('button')!.classList.contains('bouton-secondaire')).toBe(true);
+    expect(convRow(first.id).textContent).not.toContain(T.more.soon);
+    expect(convButtons(DIALOGUES[1].id)).toEqual([]);
+    findButton(T.more.play).click();
+    expect(root.querySelector<HTMLElement>('main')!.dataset.conversation).toBe(first.id);
+  });
+
+  it('faite : une coche, « Faite » et « Rejouer »', async () => {
+    const p = doneProgress(lessons.slice(0, 5));
+    p.dialoguesDone = [DIALOGUES[0].id];
+    await open(p);
+    const r = convRow(DIALOGUES[0].id);
+    expect(r.dataset.etat).toBe('faite');
+    expect(r.querySelector('.lecon-etat')!.textContent).toBe(T.more.stateDone);
+    expect(r.querySelector('.lecon-etat svg')!.getAttribute('data-icone')).toBe('check');
+    expect(convButtons(DIALOGUES[0].id)).toEqual([T.more.replay]);
+    expect(convButtons(DIALOGUES[1].id)).toEqual([T.more.play]);
+    findButton(T.more.replay).click();
+    expect(root.querySelector<HTMLElement>('main')!.dataset.conversation).toBe(DIALOGUES[0].id);
+  });
+
+  it('les trois états se lisent sans la couleur', async () => {
+    const p = doneProgress(lessons.slice(0, 5));
+    p.dialoguesDone = [DIALOGUES[0].id];
+    await open(p);
+    // Le titre mis à part : le mot d'état et le bouton suffisent à distinguer les trois.
+    const states = [DIALOGUES[0], DIALOGUES[1], DIALOGUES[2]].map((d) =>
+      [...convRow(d.id).querySelectorAll('.lecon-etat, button')].map((x) => x.textContent).join('|'),
+    );
+    expect(states.every((s) => s !== '')).toBe(true);
+    expect(new Set(states).size).toBe(3);
   });
 });
 

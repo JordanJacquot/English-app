@@ -77,6 +77,10 @@ export const T = {
     /** Étiquettes d'état (aussi lues par le lecteur d'écran). */
     stateDone: 'Faite',
     stateCurrent: 'En cours',
+    /** Ligne d'une petite conversation, après les leçons 3 et 5 de chaque thème. */
+    conversation: 'Conversation',
+    play: 'Jouer',
+    replay: 'Rejouer',
     /** Quand tout le programme est fini. */
     programDone: 'Bravo, tu as fait toutes les leçons ! Tu peux en refaire autant que tu veux.',
   },
@@ -181,7 +185,32 @@ export const T = {
         name: 'Paires cachées',
         text: 'Retourne les cartes deux par deux pour retrouver chaque mot anglais et sa traduction.',
       },
+      dialogue: {
+        name: 'Petite conversation',
+        text: "Une scène de tous les jours : écoute l'autre personne, puis choisis ta réponse et touche « Valider ».",
+      },
     },
+  },
+
+  /** Une petite conversation : l'autre personne parle, elle choisit sa réponse. Jamais de reproche, aucun compte. */
+  dialogue: {
+    /** Étiquette de la croix (bouton sans texte). */
+    close: 'Quitter la conversation',
+    /** Étiquette du bouton d'écoute d'une bulle. */
+    listen: 'Réécouter',
+    /** Étiquette de la liste des bulles (lue par le lecteur d'écran). */
+    conversation: 'La conversation',
+    /** Au-dessus des trois réponses. */
+    choose: 'Que réponds-tu ?',
+    /** Après une réponse qui ne va pas : neutre, elle réessaie. */
+    notQuite: 'Pas tout à fait, essaie une autre réponse.',
+    /** À la fin, tiré au hasard. */
+    cheers: [
+      'Bravo, belle conversation !',
+      'Bien joué, tu as su répondre !',
+      'Super, tu as parlé anglais !',
+    ],
+    finish: 'Terminer',
   },
 
   /** Les deux jeux de la fin de séance, Relier et Paires cachées : jamais de score ni de message de reproche. */
@@ -220,6 +249,9 @@ export const T = {
     programDone: 'Tu as découvert tous les mots du programme ! Tu peux continuer à les revoir quand tu veux.',
     continue: 'Continuer',
     stop: "C'est bon pour aujourd'hui",
+    /** Carte proposée quand la séance vient de finir une leçon qui ouvre une conversation. */
+    dialogue: 'Une petite conversation',
+    play: 'Jouer',
     listenTo: (en: string): string => `Écouter « ${en} »`,
   },
 } as const;

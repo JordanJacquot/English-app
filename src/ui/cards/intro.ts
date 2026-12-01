@@ -17,6 +17,7 @@ const INTROS: Record<IntroType, IconName> = {
   spell: 'letters',
   match: 'match',
   memory: 'memory',
+  dialogue: 'bubble',
 };
 
 /** Vrai si cet exercice a un écran « Nouveau jeu ». */

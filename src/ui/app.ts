@@ -6,6 +6,7 @@ import type { SessionPlan } from '../core/session';
 import { exitApp, onBackButton } from '../platform/back';
 import type { Orientation } from '../platform/orientation';
 import type { Voice } from '../platform/voice';
+import * as dialogue from './screens/dialogue';
 import * as done from './screens/done';
 import * as home from './screens/home';
 import * as more from './screens/more';
@@ -52,7 +53,8 @@ export type Screen =
   | { name: 'done'; plan: SessionPlan; newItems: Item[] }
   | { name: 'more' }
   | { name: 'words' }
-  | { name: 'settings' };
+  | { name: 'settings' }
+  | { name: 'dialogue'; id: string };
 
 export type ScreenName = Screen['name'];
 export type ScreenOf<N extends ScreenName> = Extract<Screen, { name: N }>;
@@ -67,6 +69,7 @@ const SCREENS: { [N in ScreenName]: RenderScreen<N> } = {
   more: more.render,
   words: words.render,
   settings: settings.render,
+  dialogue: dialogue.render,
 };
 
 const SIZE_CLASSES: Record<Settings['textSize'], string> = {

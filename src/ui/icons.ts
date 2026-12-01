@@ -22,7 +22,8 @@ export type IconName =
   | 'letters'
   | 'match'
   | 'memory'
-  | 'rotate';
+  | 'rotate'
+  | 'bubble';
 
 type Shape = ['path' | 'circle' | 'rect', Record<string, string>];
 
@@ -108,6 +109,8 @@ const ICONS: Record<IconName, { stroke?: number; shapes: Shape[] }> = {
       line('M18 9l2.5 2 1.8-2.6'),
     ],
   },
+  // Une bulle de conversation, avec sa petite pointe en bas à gauche et deux lignes de texte.
+  bubble: { shapes: [line('M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z'), line('M7.5 9h9M7.5 12.5h6')] },
 };
 
 function setAll(node: Element, attrs: Record<string, string>): void {

@@ -29,6 +29,12 @@ gros texte, gros boutons, tout est expliqué en français avec des mots simples,
   au choix, à l'accueil ou dans les Réglages.
 - **La séance** : des cartes, une par écran, avec une barre de progression et une croix pour arrêter (ce qui est fait
   reste acquis). On découvre des mots, on choisit la bonne traduction, on remet une phrase dans l'ordre, on la dit.
+  S'y ajoutent peu à peu : vrai ou faux, le mot manquant dans une phrase, épeler un mot avec des lettres, et un petit
+  jeu en fin de séance (relier chaque mot à sa traduction, téléphone tenu en largeur, ou retrouver les paires
+  cachées). Un court écran « Nouveau jeu » présente chaque exercice la première fois.
+- **Les petites conversations** : douze scènes de la vie de tous les jours (au café, à l'hôtel, pour se présenter).
+  L'autre personne parle, on choisit la bonne réponse parmi trois. Chacune s'ouvre après une leçon, et se retrouve
+  ensuite dans le Parcours.
 - **Parcours** : le chemin des leçons. Pour qui veut avancer plus vite, on peut enchaîner autant de leçons qu'on
   veut, ou refaire une leçon déjà faite.
 - **Mes mots** : tout ce qu'on a déjà vu, rangé par thème, avec un bouton pour écouter.

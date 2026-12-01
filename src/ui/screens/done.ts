@@ -1,6 +1,10 @@
+import { allLessons } from '../../content';
+import { dialoguesAfter } from '../../content/dialogues';
+import type { Dialogue } from '../../content/dialogues/types';
+import type { Item } from '../../content/types';
 import { currentLesson, planDaily, planLesson, type SessionPlan } from '../../core/session';
 import type { App, ScreenOf } from '../app';
-import { button, el } from '../dom';
+import { button, el, fr } from '../dom';
 import { icon } from '../icons';
 import { pick, T } from '../texts';
 import { wordLine } from '../cards/parts';
@@ -13,14 +17,49 @@ function nextPlan(app: App, done: SessionPlan): SessionPlan {
 }
 
 /**
- * Fin de séance : félicitations, le nombre de mots découverts, leur liste, puis continuer ou s'arrêter là.
- * Pas de barre d'onglets ici : les deux boutons du bas sont les seules suites.
+ * La conversation à proposer : celle qu'ouvre une leçon que cette séance vient de finir, si elle n'est pas encore
+ * faite. Une leçon vient d'être finie si elle est faite maintenant et que la séance y a découvert un élément : avant
+ * la séance, cet élément n'était pas vu, donc la leçon n'était pas faite (une leçon n'est faite que quand tous ses
+ * éléments sont vus, et un élément vu le reste). `app.progress` est déjà la progression d'après la séance.
+ */
+function offeredDialogue(app: App, newItems: Item[]): Dialogue | null {
+  const p = app.progress;
+  const fresh = new Set(newItems.map((i) => i.id));
+  for (const lesson of allLessons()) {
+    if (!p.lessonsDone.includes(lesson.id) || !lesson.items.some((i) => fresh.has(i.id))) continue;
+    const found = dialoguesAfter(lesson.id).find((d) => !p.dialoguesDone.includes(d.id));
+    if (found) return found;
+  }
+  return null;
+}
+
+/** La carte « Une petite conversation », au-dessus des boutons du bas. */
+function dialogueOffer(app: App, dialogue: Dialogue): HTMLElement {
+  return el('section', { class: 'carte-accent conversation-offre' }, [
+    el('div', { class: 'carte-accent-haut' }, [
+      el('h2', { class: 'surtitre', text: T.done.dialogue }),
+      el('span', { class: 'conversation-offre-icone' }, [icon('bubble')]),
+    ]),
+    el('p', { class: 'seance-grand', text: fr(dialogue.title) }),
+    el('p', { class: 'seance-detail', text: fr(dialogue.place) }),
+    button({ class: 'bouton bouton-principal' }, () => app.go({ name: 'dialogue', id: dialogue.id }), [
+      icon('play'),
+      el('span', { class: 'bouton-titre', text: T.done.play }),
+    ]),
+  ]);
+}
+
+/**
+ * Fin de séance : félicitations, le nombre de mots découverts, leur liste, puis continuer ou s'arrêter là (et, quand
+ * une leçon vient d'ouvrir une petite conversation, la jouer).
+ * Pas de barre d'onglets ici : les boutons du bas sont les seules suites.
  */
 export function render(app: App, root: HTMLElement, screen: ScreenOf<'done'>): void {
   const { newItems } = screen;
   const count = newItems.length;
   const programDone = count > 0 && currentLesson(app.progress) === null;
   const following = nextPlan(app, screen.plan);
+  const dialogue = offeredDialogue(app, newItems);
 
   const list =
     count > 0 &&
@@ -49,6 +88,7 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'done'>): v
         ]),
       list,
       el('div', { class: 'fin-boutons' }, [
+        dialogue && dialogueOffer(app, dialogue),
         following.cards.length > 0 &&
           button({ class: 'bouton bouton-principal' }, () => app.go({ name: 'session', plan: following }), [
             el('span', { class: 'bouton-titre', text: T.done.continue }),

@@ -225,6 +225,10 @@ describe('feuille de style', () => {
     ['vedette-bouton-texte', 'vedette-bouton-fond'],
     ['juste-texte', 'fond'],
     ['touche-texte', 'fond'],
+    // Bulles d'une petite conversation : l'autre personne (texte et traduction sur la teinte de carte), puis
+    // l'apprenante (bulle pleine d'accent).
+    ['texte-doux', 'carte'],
+    ['sur-accent', 'accent'],
   ];
   const MARK_PAIRS: [string, string][] = [
     ['focus', 'fond'],
