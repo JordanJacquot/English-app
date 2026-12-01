@@ -1,0 +1,127 @@
+import type { Theme } from '../types';
+
+// Aide à la prononciation : conventions communes à tout le programme, en tête de t1.ts.
+
+export const t6: Theme = {
+  id: 't6',
+  title: 'Discuter',
+  lessons: [
+    {
+      id: 't6-l1',
+      themeId: 't6',
+      title: 'La famille',
+      items: [
+        { id: 't6-l1-mother', en: 'Mother', fr: 'Mère', say: 'meuzeur', kind: 'word' },
+        { id: 't6-l1-father', en: 'Father', fr: 'Père', say: 'fazeur', kind: 'word' },
+        { id: 't6-l1-son', en: 'Son', fr: 'Fils', say: 'seun', kind: 'word' },
+        { id: 't6-l1-daughter', en: 'Daughter', fr: 'Fille', say: 'doteur', kind: 'word' },
+        { id: 't6-l1-children', en: 'Children', fr: 'Enfants', say: 'tchildreun', kind: 'word' },
+        { id: 't6-l1-husband', en: 'Husband', fr: 'Mari', say: 'heuzbeund', kind: 'word' },
+        { id: 't6-l1-wife', en: 'Wife', fr: 'Épouse', say: 'ouaïf', kind: 'word' },
+        {
+          id: 't6-l1-i-have-two-children',
+          en: 'I have two children.',
+          fr: "J'ai deux enfants.",
+          say: 'aï hèv tou tchildreun',
+          kind: 'phrase',
+        },
+      ],
+    },
+    {
+      id: 't6-l2',
+      themeId: 't6',
+      title: 'La météo',
+      items: [
+        { id: 't6-l2-weather', en: 'Weather', fr: "Le temps qu'il fait", say: 'ouèzeur', kind: 'word' },
+        { id: 't6-l2-sunny', en: 'Sunny', fr: 'Ensoleillé', say: 'seuni', kind: 'word' },
+        { id: 't6-l2-rain', en: 'Rain', fr: 'La pluie', say: 'rèïn', kind: 'word' },
+        { id: 't6-l2-hot', en: 'Hot', fr: 'Chaud', say: 'hot', kind: 'word' },
+        { id: 't6-l2-cold', en: 'Cold', fr: 'Froid', say: 'kôld', kind: 'word' },
+        { id: 't6-l2-it-is-sunny', en: 'It is sunny.', fr: 'Il y a du soleil.', say: 'it iz seuni', kind: 'phrase' },
+        { id: 't6-l2-it-is-raining', en: 'It is raining.', fr: 'Il pleut.', say: 'it iz rèïning', kind: 'phrase' },
+        {
+          id: 't6-l2-it-is-very-hot',
+          en: 'It is very hot.',
+          fr: 'Il fait très chaud.',
+          say: 'it iz vèri hot',
+          kind: 'phrase',
+        },
+      ],
+    },
+    {
+      id: 't6-l3',
+      themeId: 't6',
+      title: "Ce que j'aime",
+      items: [
+        { id: 't6-l3-like', en: 'Like', fr: 'Aimer', say: 'laïk', kind: 'word' },
+        { id: 't6-l3-love', en: 'Love', fr: 'Adorer', say: 'leuv', kind: 'word' },
+        { id: 't6-l3-favorite', en: 'Favorite', fr: 'Préféré', say: 'fèïvrit', kind: 'word' },
+        { id: 't6-l3-dog', en: 'Dog', fr: 'Chien', say: 'dog', kind: 'word' },
+        { id: 't6-l3-cat', en: 'Cat', fr: 'Chat', say: 'kèt', kind: 'word' },
+        { id: 't6-l3-i-like-dogs', en: 'I like dogs.', fr: "J'aime les chiens.", say: 'aï laïk dogz', kind: 'phrase' },
+        {
+          id: 't6-l3-i-dont-like-the-cold',
+          en: "I don't like the cold.",
+          fr: "Je n'aime pas le froid.",
+          say: 'aï dônt laïk zeu kôld',
+          kind: 'phrase',
+        },
+        {
+          id: 't6-l3-i-love-cats-and-you',
+          en: 'I love cats, and you?',
+          fr: "J'adore les chats, et toi ?",
+          say: 'aï leuv kèts, ènd you',
+          kind: 'phrase',
+        },
+      ],
+    },
+    {
+      id: 't6-l4',
+      themeId: 't6',
+      title: 'Les loisirs',
+      items: [
+        { id: 't6-l4-music', en: 'Music', fr: 'La musique', say: 'miouzik', kind: 'word' },
+        { id: 't6-l4-reading', en: 'Reading', fr: 'La lecture', say: 'riding', kind: 'word' },
+        { id: 't6-l4-walking', en: 'Walking', fr: 'La marche', say: 'ouoking', kind: 'word' },
+        { id: 't6-l4-cooking', en: 'Cooking', fr: 'La cuisine', say: 'kouking', kind: 'word' },
+        { id: 't6-l4-the-garden', en: 'The garden', fr: 'Le jardin', say: 'zeu gardeun', kind: 'word' },
+        { id: 't6-l4-a-film', en: 'A film', fr: 'Un film', say: 'eu film', kind: 'word' },
+        {
+          id: 't6-l4-i-like-reading-and-walking',
+          en: 'I like reading and walking.',
+          fr: "J'aime la lecture et la marche.",
+          say: 'aï laïk riding ènd ouoking',
+          kind: 'phrase',
+        },
+        {
+          id: 't6-l4-this-is-my-favorite-film',
+          en: 'This is my favorite film.',
+          fr: "C'est mon film préféré.",
+          say: 'ziss iz maï fèïvrit film',
+          kind: 'phrase',
+        },
+      ],
+    },
+    {
+      id: 't6-l5',
+      themeId: 't6',
+      title: 'Rester en contact',
+      items: [
+        { id: 't6-l5-phone', en: 'Phone', fr: 'Téléphone', say: 'fôn', kind: 'word' },
+        { id: 't6-l5-a-message', en: 'A message', fr: 'Un message', say: 'eu mèsidj', kind: 'word' },
+        { id: 't6-l5-a-photo', en: 'A photo', fr: 'Une photo', say: 'eu fôtô', kind: 'word' },
+        { id: 't6-l5-call-me', en: 'Call me', fr: 'Appelle-moi', say: 'kol mi', kind: 'word' },
+        { id: 't6-l5-take-care', en: 'Take care', fr: 'Prends soin de toi', say: 'tèïk kèr', kind: 'word' },
+        { id: 't6-l5-see-you-soon', en: 'See you soon!', fr: 'À bientôt !', say: 'si you soun', kind: 'phrase' },
+        { id: 't6-l5-i-miss-you', en: 'I miss you.', fr: 'Tu me manques.', say: 'aï miss you', kind: 'phrase' },
+        {
+          id: 't6-l5-thank-you-for-the-photo',
+          en: 'Thank you for the photo.',
+          fr: 'Merci pour la photo.',
+          say: 'fènk you for zeu fôtô',
+          kind: 'phrase',
+        },
+      ],
+    },
+  ],
+};

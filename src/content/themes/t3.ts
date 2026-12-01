@@ -1,0 +1,136 @@
+import type { Theme } from '../types';
+
+// Aide à la prononciation : conventions communes à tout le programme, en tête de t1.ts.
+
+export const t3: Theme = {
+  id: 't3',
+  title: 'Chiffres, jours et heure',
+  lessons: [
+    {
+      id: 't3-l1',
+      themeId: 't3',
+      title: 'De un à cinq',
+      items: [
+        { id: 't3-l1-one', en: 'One', fr: 'Un', say: 'ouan', kind: 'word' },
+        { id: 't3-l1-two', en: 'Two', fr: 'Deux', say: 'tou', kind: 'word' },
+        { id: 't3-l1-three', en: 'Three', fr: 'Trois', say: 'fri', kind: 'word' },
+        { id: 't3-l1-four', en: 'Four', fr: 'Quatre', say: 'for', kind: 'word' },
+        { id: 't3-l1-five', en: 'Five', fr: 'Cinq', say: 'faïv', kind: 'word' },
+        {
+          id: 't3-l1-one-night-please',
+          en: 'One night, please.',
+          fr: "Une nuit, s'il vous plaît.",
+          say: 'ouan naït, pliz',
+          kind: 'phrase',
+        },
+        {
+          id: 't3-l1-i-have-two-friends',
+          en: 'I have two friends.',
+          fr: "J'ai deux amis.",
+          say: 'aï hèv tou frèndz',
+          kind: 'phrase',
+        },
+      ],
+    },
+    {
+      id: 't3-l2',
+      themeId: 't3',
+      title: 'De six à dix',
+      items: [
+        { id: 't3-l2-six', en: 'Six', fr: 'Six', say: 'siks', kind: 'word' },
+        { id: 't3-l2-seven', en: 'Seven', fr: 'Sept', say: 'sèveun', kind: 'word' },
+        { id: 't3-l2-eight', en: 'Eight', fr: 'Huit', say: 'èït', kind: 'word' },
+        { id: 't3-l2-nine', en: 'Nine', fr: 'Neuf', say: 'naïn', kind: 'word' },
+        { id: 't3-l2-ten', en: 'Ten', fr: 'Dix', say: 'tèn', kind: 'word' },
+        { id: 't3-l2-six-or-seven', en: 'Six or seven?', fr: 'Six ou sept ?', say: 'siks or sèveun', kind: 'phrase' },
+        {
+          id: 't3-l2-it-is-ten-euros',
+          en: 'It is ten euros.',
+          fr: "C'est dix euros.",
+          say: 'it iz tèn iourôz',
+          kind: 'phrase',
+        },
+      ],
+    },
+    {
+      id: 't3-l3',
+      themeId: 't3',
+      title: 'Les jours de la semaine',
+      items: [
+        { id: 't3-l3-monday', en: 'Monday', fr: 'Lundi', say: 'meundèï', kind: 'word' },
+        { id: 't3-l3-tuesday', en: 'Tuesday', fr: 'Mardi', say: 'touzdèï', kind: 'word' },
+        { id: 't3-l3-wednesday', en: 'Wednesday', fr: 'Mercredi', say: 'ouènzdèï', kind: 'word' },
+        { id: 't3-l3-thursday', en: 'Thursday', fr: 'Jeudi', say: 'feurzdèï', kind: 'word' },
+        { id: 't3-l3-friday', en: 'Friday', fr: 'Vendredi', say: 'fraïdèï', kind: 'word' },
+        { id: 't3-l3-saturday', en: 'Saturday', fr: 'Samedi', say: 'sèteurdèï', kind: 'word' },
+        { id: 't3-l3-sunday', en: 'Sunday', fr: 'Dimanche', say: 'seundèï', kind: 'word' },
+      ],
+    },
+    {
+      id: 't3-l4',
+      themeId: 't3',
+      title: 'Quelle heure est-il ?',
+      items: [
+        { id: 't3-l4-now', en: 'Now', fr: 'Maintenant', say: 'naou', kind: 'word' },
+        { id: 't3-l4-early', en: 'Early', fr: 'Tôt', say: 'eurli', kind: 'word' },
+        { id: 't3-l4-late', en: 'Late', fr: 'Tard', say: 'lèït', kind: 'word' },
+        { id: 't3-l4-morning', en: 'Morning', fr: 'Matin', say: 'morning', kind: 'word' },
+        { id: 't3-l4-at-noon', en: 'At noon', fr: 'À midi', say: 'èt noun', kind: 'word' },
+        {
+          id: 't3-l4-what-time-is-it',
+          en: 'What time is it?',
+          fr: 'Quelle heure est-il ?',
+          say: 'ouot taïm iz it',
+          kind: 'phrase',
+        },
+        {
+          id: 't3-l4-it-is-three-oclock',
+          en: "It is three o'clock.",
+          fr: 'Il est trois heures.',
+          say: 'it iz fri eu klok',
+          kind: 'phrase',
+        },
+        {
+          id: 't3-l4-eight-in-the-evening',
+          en: 'Eight in the evening.',
+          fr: 'Huit heures du soir.',
+          say: 'èït in zeu ivning',
+          kind: 'phrase',
+        },
+      ],
+    },
+    {
+      id: 't3-l5',
+      themeId: 't3',
+      title: "Aujourd'hui, demain, hier",
+      items: [
+        { id: 't3-l5-today', en: 'Today', fr: "Aujourd'hui", say: 'teudèï', kind: 'word' },
+        { id: 't3-l5-tomorrow', en: 'Tomorrow', fr: 'Demain', say: 'teumorô', kind: 'word' },
+        { id: 't3-l5-yesterday', en: 'Yesterday', fr: 'Hier', say: 'yèsteurdèï', kind: 'word' },
+        { id: 't3-l5-tonight', en: 'Tonight', fr: 'Ce soir', say: 'teunaït', kind: 'word' },
+        { id: 't3-l5-this-morning', en: 'This morning', fr: 'Ce matin', say: 'ziss morning', kind: 'word' },
+        {
+          id: 't3-l5-today-is-monday',
+          en: 'Today is Monday.',
+          fr: "Aujourd'hui, c'est lundi.",
+          say: 'teudèï iz meundèï',
+          kind: 'phrase',
+        },
+        {
+          id: 't3-l5-yesterday-was-sunday',
+          en: 'Yesterday was Sunday.',
+          fr: "Hier, c'était dimanche.",
+          say: 'yèsteurdèï ouoz seundèï',
+          kind: 'phrase',
+        },
+        {
+          id: 't3-l5-tonight-at-eight',
+          en: 'Tonight at eight.',
+          fr: 'Ce soir à huit heures.',
+          say: 'teunaït èt èït',
+          kind: 'phrase',
+        },
+      ],
+    },
+  ],
+};

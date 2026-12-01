@@ -1,9 +1,18 @@
 import type { Theme } from '../types';
 
-// Aide à la prononciation, toujours transcrite de la même façon :
-// th sourd = f (thank : fènk), th sonore = z (that : zèt), son « a » de thank, am, and = è,
+// Aide à la prononciation, la même pour tout le programme (thèmes 1 à 6). Un même mot anglais a toujours la
+// même transcription, seul ou dans une phrase, dans tous les thèmes :
+// th sourd = f (thank : fènk), th sonore = z (that : zèt, the : zeu, this : ziss),
+// son « a » de thank, am, and = è, son « a » long de far, father = a (far, fazeur),
 // son « i » long = i (please : pliz), son « aï » = aï (fine : faïn), son « èï » = èï (maybe : mèïbi),
-// son « eu » de but, much = eu (meutch), w = ou (we : oui), son « o » long = ô (no : nô).
+// son « eu » de but, much = eu (meutch), et de même le son faible des syllabes sans accent
+// (a : eu, today : teudèï, welcome : ouèlkeum), son « eur » de work = eur (oueurk),
+// w = ou (we : oui), son « o » long = ô (no : nô), son « o » ouvert = o (not : not, call : kol, water : ouoteur),
+// son « aou » = aou (how : haou), son « ou » = ou (do : dou, to, two, too : tou),
+// ch anglais = tch (much : meutch), sh = ch (she : chi), j et g doux = dj (message : mèsidj),
+// fin en -tion = cheun (station : stèïcheun), fin en -ble, -tle = beul, teul (table : tèïbeul, little : liteul),
+// s final prononcé après une voyelle = ss, pour qu'on ne le taise pas (yes : yèss, this : ziss, bus : beuss) ;
+// après une consonne il reste simple (six : siks, cats : kèts) ; le s qui sonne z s'écrit z (is : iz).
 // Pas de ponctuation finale dans l'aide ; les virgules restent pour marquer la pause.
 
 export const t1: Theme = {
@@ -55,12 +64,12 @@ export const t1: Theme = {
       themeId: 't1',
       title: 'Oui, non, peut-être',
       items: [
-        { id: 't1-l3-yes', en: 'Yes', fr: 'Oui', say: 'yès', kind: 'word' },
+        { id: 't1-l3-yes', en: 'Yes', fr: 'Oui', say: 'yèss', kind: 'word' },
         { id: 't1-l3-no', en: 'No', fr: 'Non', say: 'nô', kind: 'word' },
         { id: 't1-l3-maybe', en: 'Maybe', fr: 'Peut-être', say: 'mèïbi', kind: 'word' },
         { id: 't1-l3-ok', en: 'OK', fr: "D'accord", say: 'ôkèï', kind: 'word' },
         { id: 't1-l3-not-really', en: 'Not really', fr: 'Pas vraiment', say: 'not rili', kind: 'word' },
-        { id: 't1-l3-yes-thank-you', en: 'Yes, thank you.', fr: 'Oui, merci.', say: 'yès, fènk you', kind: 'phrase' },
+        { id: 't1-l3-yes-thank-you', en: 'Yes, thank you.', fr: 'Oui, merci.', say: 'yèss, fènk you', kind: 'phrase' },
         { id: 't1-l3-no-thank-you', en: 'No, thank you.', fr: 'Non, merci.', say: 'nô, fènk you', kind: 'phrase' },
       ],
     },

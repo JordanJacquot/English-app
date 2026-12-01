@@ -1,17 +1,55 @@
 import { describe, expect, it } from 'vitest';
 import { THEMES, allLessons, findItem, lessonOf, tokens } from '../../src/content/index';
 import type { Item } from '../../src/content/types';
+import { pickChoices } from '../../src/core/choices';
+import { seeded } from '../helpers/rng';
 
 const THEME_ID = /^t[1-9][0-9]*$/;
 const LESSON_ID = /^t[1-9][0-9]*-l[1-9][0-9]*$/;
 const ITEM_ID = /^t[1-9][0-9]*-l[1-9][0-9]*-[a-z0-9]+(-[a-z0-9]+)*$/;
 
 const allItems = (): Item[] => allLessons().flatMap((lesson) => lesson.items);
-const wordCount = (en: string): number => en.split(' ').length;
+const wordCount = (item: Item): number => tokens(item).length;
+const norm = (text: string): string => text.trim().toLowerCase();
 
 describe('contenu', () => {
   it('il y a au moins un thème', () => {
     expect(THEMES.length).toBeGreaterThan(0);
+  });
+
+  it('le programme a 6 thèmes, de t1 à t6 dans l\'ordre', () => {
+    expect(THEMES.map((theme) => theme.id)).toEqual(['t1', 't2', 't3', 't4', 't5', 't6']);
+  });
+
+  it('aucun double espace dans en, fr et say', () => {
+    for (const item of allItems()) {
+      for (const text of [item.en, item.fr, item.say]) {
+        expect(text, item.id).not.toContain('  ');
+      }
+    }
+  });
+
+  it('dans tout le programme, pas deux anglais ni deux français identiques', () => {
+    for (const field of ['en', 'fr'] as const) {
+      const seen = new Map<string, string>();
+      for (const item of allItems()) {
+        const key = norm(item[field]);
+        expect(seen.get(key), `${item.id} : ${field} déjà pris par ${seen.get(key)}`).toBeUndefined();
+        seen.set(key, item.id);
+      }
+    }
+  });
+
+  it('chaque élément donne 3 choix distincts, dans les deux sens', () => {
+    const rng = seeded(12);
+    for (const item of allItems()) {
+      for (const field of ['fr', 'en'] as const) {
+        const choices = pickChoices(item, field, rng);
+        expect(choices, `${item.id} ${field}`).toHaveLength(3);
+        expect(new Set(choices.map(norm)).size, `${item.id} ${field}`).toBe(3);
+        expect(choices, `${item.id} ${field}`).toContain(item[field]);
+      }
+    }
   });
 
   it('chaque thème a 5 leçons, chaque leçon entre 6 et 8 éléments', () => {
@@ -82,7 +120,7 @@ describe('contenu', () => {
 
   it('une phrase a de 3 à 7 mots, un mot en a moins de 3', () => {
     for (const item of allItems()) {
-      const count = wordCount(item.en);
+      const count = wordCount(item);
       expect(item.kind, item.id).toBe(count >= 3 ? 'phrase' : 'word');
       if (item.kind === 'phrase') expect(count, item.id).toBeLessThanOrEqual(7);
     }

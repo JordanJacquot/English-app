@@ -1,8 +1,13 @@
 import type { Item, Lesson, Theme } from './types';
 import { t1 } from './themes/t1';
+import { t2 } from './themes/t2';
+import { t3 } from './themes/t3';
+import { t4 } from './themes/t4';
+import { t5 } from './themes/t5';
+import { t6 } from './themes/t6';
 
 /** Les thèmes, dans l'ordre du programme. */
-export const THEMES: Theme[] = [t1];
+export const THEMES: Theme[] = [t1, t2, t3, t4, t5, t6];
 
 export function allLessons(): Lesson[] {
   return THEMES.flatMap((theme) => theme.lessons);
