@@ -5,6 +5,7 @@ import { answer, currentCard, dropSpeak, next, ratio, startRunner, type RunnerSt
 import { withoutListen, type Card, type CardType } from '../../core/session';
 import type { App, ScreenOf } from '../app';
 import { button, el } from '../dom';
+import { icon } from '../icons';
 import { T } from '../texts';
 import * as choice from '../cards/choice';
 import * as discover from '../cards/discover';
@@ -65,7 +66,7 @@ export function render(app: App, root: HTMLElement, screen: ScreenOf<'session'>)
   const closeButton = button(
     { class: 'bouton-icone fermer', attrs: { 'aria-label': T.session.close } },
     () => close(),
-    [el('span', { class: 'icone', text: T.cards.icons.close, attrs: { 'aria-hidden': 'true' } })],
+    [icon('close')],
   );
   let body = el('section', { class: 'carte carte-seance' });
   const main = el('main', { class: 'ecran seance' }, [el('header', { class: 'seance-haut' }, [bar, closeButton]), body]);

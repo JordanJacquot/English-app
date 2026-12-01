@@ -2,6 +2,7 @@ import type { Card } from '../../core/session';
 import { matchesSpoken } from '../../core/speech';
 import type { App } from '../app';
 import { button, el, fr } from '../dom';
+import { icon } from '../icons';
 import { T } from '../texts';
 import { feedbackZone, listenButton, listenRow, showNext } from './parts';
 
@@ -76,7 +77,7 @@ export function render(
         if (root.isConnected) mic.disabled = false;
       }
     },
-    [el('span', { class: 'icone', text: T.cards.icons.mic, attrs: { 'aria-hidden': 'true' } })],
+    [icon('mic')],
   );
 
   root.append(

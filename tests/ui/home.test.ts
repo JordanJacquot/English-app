@@ -5,6 +5,10 @@ import { fakeVoice, type FakeVoice } from '../helpers/fake-voice';
 import { memoryStore, type MemoryStore } from '../helpers/memory-store';
 import { seeded } from '../helpers/rng';
 import { T } from '../../src/ui/texts';
+import { fr } from '../../src/ui/dom';
+import { previewDaily } from '../../src/core/session';
+import { allLessons } from '../../src/content';
+import type { Item } from '../../src/content/types';
 
 const TODAY = '2026-12-01';
 /** L'heure du téléphone, modifiable par un test. */
@@ -81,8 +85,9 @@ describe('accueil', () => {
     await start();
     expect(mainButton().textContent).toContain('Commencer');
     expect(mainButton().textContent).not.toContain('Continuer');
-    expect(root.textContent).not.toContain('Tu as appris');
-    expect(root.textContent).not.toContain('Tu es venue');
+    expect(root.querySelector('.tuile')).toBeNull();
+    expect(root.textContent).not.toContain('appris');
+    expect(root.textContent).not.toContain('présence');
     expect(root.textContent).not.toContain('Bravo');
   });
 
@@ -99,15 +104,22 @@ describe('accueil', () => {
     expect(root.textContent).not.toContain('Bravo');
   });
 
-  it('compteurs affichés, au singulier pour 1', async () => {
+  it('deux tuiles de compteurs, au singulier pour 1', async () => {
     await start({
       ...emptyProgress(),
       items: { 't1-l1-hello': { level: 1, due: '2026-12-02', known: false } },
       daysVisited: ['2026-11-28', '2026-11-30'],
     });
-    expect(root.textContent).toContain('Tu as appris 1 mot');
-    expect(root.textContent).not.toContain('1 mots');
-    expect(root.textContent).toContain('Tu es venue 2 jours');
+    const tiles = [...root.querySelectorAll('.tuile')].map((t) => t.textContent);
+    expect(tiles).toEqual(['1' + T.home.learnedLabel(1), '2' + T.home.daysLabel(2)]);
+    expect(T.home.learnedLabel(1)).toBe('mot appris');
+    expect(T.home.daysLabel(2)).toBe('jours de présence');
+  });
+
+  it('une tuile à 0 est absente', async () => {
+    await start({ ...emptyProgress(), daysVisited: ['2026-11-30'] });
+    const tiles = [...root.querySelectorAll('.tuile')].map((t) => t.textContent);
+    expect(tiles).toEqual(['1' + T.home.daysLabel(1)]);
   });
 
   it.each([
@@ -125,13 +137,16 @@ describe('accueil', () => {
     expect(screen.plan.cards.length).toBeGreaterThan(0);
   });
 
-  it('« Aller plus loin », « Mes mots » et « Réglages » mènent à leur écran', async () => {
+  it('les onglets « Parcours », « Mes mots » et « Réglages » mènent à leur écran', async () => {
     const app = await start();
     const go = vi.spyOn(app, 'go').mockImplementation(() => {});
-    button('Aller plus loin').click();
-    button('Mes mots').click();
-    button('Réglages').click();
+    button(T.tabs.more).click();
+    button(T.tabs.words).click();
+    button(T.tabs.settings).click();
     expect(go.mock.calls.map((c) => c[0].name)).toEqual(['more', 'words', 'settings']);
+    // Plus de liens en double hors de la barre d'onglets.
+    expect(root.textContent).not.toContain('Aller plus loin');
+    expect(root.querySelectorAll('main button').length).toBe(2); // le bouton jour / nuit et « Commencer »
   });
 
   it("applique la taille du texte enregistrée dès l'ouverture", async () => {
@@ -139,6 +154,83 @@ describe('accueil', () => {
     p.settings.textSize = 'normal';
     await start(p);
     expect(document.documentElement.classList.contains('taille-normal')).toBe(true);
+  });
+});
+
+describe('annonce de la séance du jour', () => {
+  const lessons = allLessons();
+  const program = lessons.flatMap((l) => l.items);
+
+  /** Les éléments donnés vus, à revoir le jour donné, et les leçons dont tout est vu marquées faites. */
+  function seen(items: Item[], due: string): Progress {
+    const p = emptyProgress();
+    for (const it of items) p.items[it.id] = { level: 1, due, known: false };
+    p.lessonsDone = lessons.filter((l) => l.items.every((it) => p.items[it.id])).map((l) => l.id);
+    return p;
+  }
+
+  const STATES: [string, () => Progress][] = [
+    ['vide', () => emptyProgress()],
+    ['12 éléments à revoir', () => seen(program.slice(0, 12), '2026-11-30')],
+    ['leçon à moitié vue', () => seen(lessons[0].items.slice(0, Math.ceil(lessons[0].items.length / 2)), '2026-12-10')],
+    ['programme fini, rien à revoir', () => seen(program, '2026-12-10')],
+    ['tout marqué fait, rien de vu', () => ({ ...emptyProgress(), lessonsDone: lessons.map((l) => l.id) })],
+    ['séance déjà faite aujourd’hui', () => ({ ...seen(program.slice(0, 6), '2026-11-30'), lastDailyDone: TODAY })],
+  ];
+
+  it.each(STATES)('%s : les nombres annoncés sont ceux de la séance lancée', async (_, make) => {
+    const app = await start(make());
+    const preview = previewDaily(app.progress, TODAY);
+    const card = root.querySelector<HTMLElement>('.seance-du-jour')!;
+    expect(card.querySelector('.bouton-principal')).toBe(mainButton());
+    const text = card.textContent ?? '';
+
+    if (preview.kind === 'review') {
+      expect(text).toContain(T.home.reviewAll);
+      expect(text).not.toContain('nouveau');
+    } else {
+      expect(text).not.toContain(T.home.reviewAll);
+      if (preview.fresh > 0) expect(text).toContain(T.home.fresh(preview.fresh));
+      else expect(text).not.toContain('nouveau');
+      if (preview.review > 0) expect(text).toContain(T.home.toReview(preview.review));
+      else expect(text).not.toContain('à revoir');
+    }
+
+    const before = app.progress;
+    const go = vi.spyOn(app, 'go').mockImplementation(() => {});
+    mainButton().click();
+    const screen = go.mock.calls[0][0];
+    if (screen.name !== 'session') throw new Error('pas de séance lancée');
+    const ids = [...new Set(screen.plan.cards.map((c) => c.item.id))];
+    expect(screen.plan.kind).toBe(preview.kind);
+    expect(ids.filter((id) => before.items[id] === undefined).length).toBe(preview.fresh);
+    expect(ids.filter((id) => before.items[id] !== undefined).length).toBe(preview.review);
+  });
+
+  it('les états essayés couvrent les deux sortes de séance et les deux sortes de mots', () => {
+    const previews = STATES.map(([, make]) => previewDaily(make(), TODAY));
+    expect(previews.some((p) => p.kind === 'review')).toBe(true);
+    expect(previews.some((p) => p.kind === 'daily' && p.fresh > 0 && p.review > 0)).toBe(true);
+    expect(previews.some((p) => p.kind === 'daily' && p.fresh > 0 && p.review === 0)).toBe(true);
+  });
+
+  it('la leçon en cours : son titre, son rang et sa progression', async () => {
+    const half = Math.ceil(lessons[0].items.length / 2);
+    await start(seen(lessons[0].items.slice(0, half), '2026-12-10'));
+    const card = root.querySelector<HTMLElement>('.carte-lecon')!;
+    expect(card.textContent).toContain(T.home.lesson);
+    expect(card.textContent).toContain(fr(lessons[0].title));
+    expect(card.textContent).toContain(T.home.lessonOf(1, lessons.length));
+    const bar = card.querySelector('[role="progressbar"]')!;
+    expect(bar.getAttribute('aria-label')).toBe(T.home.lessonProgress);
+    expect(bar.getAttribute('aria-valuenow')).toBe(String(Math.round((half / lessons[0].items.length) * 100)));
+    expect((bar.firstElementChild as HTMLElement).style.width).toBe(`${Math.round((half / lessons[0].items.length) * 100)}%`);
+  });
+
+  it('programme fini : pas de carte de leçon en cours', async () => {
+    await start(seen(program, '2026-12-10'));
+    expect(root.querySelector('.carte-lecon')).toBeNull();
+    expect(root.textContent).not.toContain(T.home.lesson);
   });
 });
 

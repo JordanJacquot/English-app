@@ -1,34 +1,66 @@
 /*
-  Habillage de l'appli : clair, chaleureux, calme. Une seule colonne de 480 px au plus, centrée.
+  Habillage de l'appli : moderne, rond, très lisible. Une seule colonne de 480 px au plus, centrée.
+  Deux thèmes au même agencement : seules les couleurs changent.
 
+  Thème : une classe sur <html>, theme-jour (violet vif sur fond blanc) ou theme-nuit (bleu nuit, accent menthe).
+  Toutes les couleurs sont des variables définies dans ces deux blocs, et nulle part ailleurs.
   Taille du texte : une classe sur <html> règle la base (taille-normal 20 px, taille-grand 23 px,
-  taille-tres-grand 27 px) ; toutes les autres tailles sont en rem.
+  taille-tres-grand 27 px) ; toutes les autres tailles de texte sont en rem, jamais sous 1rem.
+  Seule exception : les libellés de la barre d'onglets, à 0.75rem, pour que quatre libellés tiennent sur un écran de
+  320 px au texte le plus grand ; s'il le faut, un libellé passe sur deux lignes plutôt que de rapetisser encore.
+  Police : Plus Jakarta Sans, embarquée dans l'appli (importée dans src/main.ts).
+  Mouvement : transitions de 150 ms au plus (couleur, appui), coupées si le téléphone demande moins d'animations.
 
-  Variables (dans :root) :
-    couleurs  --fond --surface --texte --texte-doux --accent --accent-fonce --sur-accent --bord
-              --juste --juste-fond --faux --faux-fond --focus
-    formes    --rayon --rayon-petit
-    espaces   --espace-1 (0.25rem) --espace-2 (0.5rem) --espace-3 (1rem) --espace-4 (1.5rem) --espace-5 (2.5rem)
+  Variables des thèmes :
+    page et texte   --fond --carte --bordure --texte --texte-doux --focus
+    accent          --accent (boutons, barres) --sur-accent (texte sur l'accent) --accent-fonce (liens, titres)
+    seconde touche  --touche (pastille jaune) --touche-fond --touche-texte (tuile des jours de présence)
+    états           --juste-fond --juste-trait --juste-texte, --faux-fond --faux-trait --faux-texte
+                    (« pas tout à fait » en ambre doux, jamais de rouge)
+    carte d'accent  --vedette-fond --vedette-texte --vedette-cercle --vedette-bouton-fond --vedette-bouton-texte
+    ombre           --ombre-accent (gros bouton, carte d'accent, micro) : légère le jour, aucune la nuit
+  Autres variables :
+    formes          --rayon (cartes) --rayon-grand (carte d'accent) --rayon-bouton --rayon-petit
+    espaces         --espace-1 (0.25rem) --espace-2 (0.5rem) --espace-3 (1rem) --espace-4 (1.5rem) --espace-5 (2.5rem)
+    barre d'onglets --hauteur-onglets (place réservée en bas des écrans qui l'affichent)
 
   Classes à réutiliser :
     .ecran              une page : colonne centrée, espacée, marges de sécurité du téléphone
+    .avec-onglets       avec .ecran : réserve en bas la place de la barre d'onglets
     .titre              grand titre de page (h1) ; .sous-titre : titre d'une carte (h2)
+    .surtitre           petit titre au-dessus d'un contenu (« Séance du jour », « Leçon en cours »), couleur d'accent
     .texte, .aide       paragraphe normal ; texte d'aide plus doux
-    .carte              bloc blanc arrondi qui regroupe un contenu
-    .bouton             bouton de base : pleine largeur, 56 px de haut au moins, arrondi
-    .bouton-principal   avec .bouton : le gros bouton coloré (contient .bouton-titre et .bouton-aide)
-    .bouton-secondaire  avec .bouton : bouton blanc bordé de la couleur principale
+    .carte              bloc teinté aux coins très arrondis qui regroupe un contenu
+    .carte-accent       la grande carte colorée de l'accueil (contient .carte-accent-haut, .pastille, et un
+                        .bouton-principal qui y devient clair)
+    .carte-lecon        carte bordée de la leçon en cours (.carte-lecon-haut, .carte-lecon-titre, .barre)
+    .tuile              petit bloc d'un compteur : .tuile-nombre (grand chiffre) puis .tuile-nom ; .tuile-touche :
+                        la variante jaune ; .tuiles : la rangée de tuiles
+    .bouton             bouton de base : pleine largeur, 56 px de haut au moins, très arrondi
+    .bouton-principal   avec .bouton : le gros bouton plein de la couleur d'accent (contient .bouton-titre et, au
+                        besoin, .bouton-aide ou une .icone)
+    .bouton-secondaire  avec .bouton : bouton teinté, texte d'accent
+    .bouton-rond        bouton rond de 56 px avec seulement une .icone (étiquette d'accessibilité obligatoire)
     .lien               bouton discret, souligné, sans cadre (mais 56 px de haut pour le doigt)
     .liens              rangée de .lien, l'un à côté de l'autre
     .groupe-choix       rangée de .choix qui passe à la ligne si besoin
     .choix              avec .bouton : une réponse ou une valeur ; [aria-pressed="true"] = choisi
-    .etat-juste         sur un .choix ou un message : bonne réponse, vert calme
-    .etat-faux          sur un .choix ou un message : réponse fausse, ambre doux (jamais de rouge)
+    .etat-juste         sur un .choix, un .bandeau ou un message : bonne réponse, vert calme
+    .etat-faux          sur un .choix, un .bandeau ou un message : pas tout à fait, ambre doux (jamais de rouge)
+    .bandeau            bloc arrondi du retour après une réponse (avec .etat-juste ou .etat-faux) : le message, puis
+                        le bouton « Suivant »
+    .bravo              message de félicitations, vert calme
     .barre              barre de progression : un <div class="barre"> contenant un <div> dont la largeur
                         (style.width en %) montre l'avancée
-    .compteurs, .compteur, .bravo   éléments de l'accueil
+    .onglets            la barre d'onglets fixée en bas (src/ui/tabs.ts) : des .onglet, chacun une .icone puis un
+                        .onglet-nom ; [aria-current="page"] = l'onglet courant, en couleur d'accent
     .bouton-icone       bouton carré avec seulement une .icone (étiquette d'accessibilité obligatoire)
-    .icone              pictogramme dans un bouton
+    .icone              icône dessinée (src/ui/icons.ts), à la taille du texte qui l'entoure
+
+  Accueil (écran .accueil) :
+    .accueil-haut, .salut, .salut-petit   salutation, et le bouton jour / nuit .bouton-theme
+    .seance-du-jour, .seance-grand, .seance-detail, .bravo-du-jour   contenu de la carte de la séance du jour
+    .aide-voix, .avis-son   avis quand la voix anglaise manque
 
   Séance (écran .seance) et cartes :
     .seance-haut        rangée du haut : .barre puis la croix .fermer
@@ -52,23 +84,71 @@
     (aussi utilisée par « Mes mots », écran .mots, avec .mots-lecon pour le titre d'une leçon)
 */
 
-:root {
-  --fond: #fbf6ee;
-  --surface: #ffffff;
-  --texte: #2b2622;
-  --texte-doux: #5c534b;
-  --accent: #1f5f8b;
-  --accent-fonce: #164867;
-  --sur-accent: #ffffff;
-  --bord: #d9cfc2;
-  --juste: #23683f;
-  --juste-fond: #e3f3e8;
-  --faux: #7a4b00;
-  --faux-fond: #fdf0d5;
-  --focus: #164867;
+/* Thèmes : les seules couleurs de la feuille */
 
-  --rayon: 1rem;
-  --rayon-petit: 0.6rem;
+.theme-jour {
+  --fond: #FFFFFF;
+  --carte: #F3F0FF;
+  --bordure: #ECE9F8;
+  --texte: #17132B;
+  --texte-doux: #6B6785;
+  --accent: #5B3DF5;
+  --sur-accent: #FFFFFF;
+  --accent-fonce: #3A22C9;
+  --touche: #FFC83D;
+  --touche-fond: #FFF6DD;
+  --touche-texte: #8A5A00;
+  --juste-fond: #E6F7EE;
+  --juste-trait: #1E9E5A;
+  --juste-texte: #0F5C33;
+  --faux-fond: #FFF4DC;
+  --faux-trait: #B57C00;
+  --faux-texte: #6B4700;
+  --focus: #3A22C9;
+  --vedette-fond: #5B3DF5;
+  --vedette-texte: #FFFFFF;
+  --vedette-cercle: #6A4DFF;
+  --vedette-bouton-fond: #FFFFFF;
+  --vedette-bouton-texte: #3A22C9;
+  --ombre-accent: 0 10px 24px rgba(91, 61, 245, 0.25);
+  color-scheme: light;
+}
+
+.theme-nuit {
+  --fond: #0E1320;
+  --carte: #182033;
+  --bordure: #263149;
+  --texte: #F2F5FA;
+  --texte-doux: #A9B4C7;
+  --accent: #5EEAD4;
+  --sur-accent: #06221D;
+  --accent-fonce: #5EEAD4;
+  --touche: #FFC83D;
+  --touche-fond: #2A2613;
+  --touche-texte: #FFD875;
+  --juste-fond: #11302E;
+  --juste-trait: #5EEAD4;
+  --juste-texte: #D8FFF8;
+  --faux-fond: #2E2710;
+  --faux-trait: #E0B040;
+  --faux-texte: #FFE7A8;
+  --focus: #5EEAD4;
+  --vedette-fond: #182033;
+  --vedette-texte: #F2F5FA;
+  --vedette-cercle: #1F2A40;
+  --vedette-bouton-fond: #5EEAD4;
+  --vedette-bouton-texte: #06221D;
+  --ombre-accent: none;
+  color-scheme: dark;
+}
+
+/* Base */
+
+:root {
+  --rayon: 24px;
+  --rayon-grand: 28px;
+  --rayon-bouton: 20px;
+  --rayon-petit: 14px;
 
   --espace-1: 0.25rem;
   --espace-2: 0.5rem;
@@ -76,7 +156,9 @@
   --espace-4: 1.5rem;
   --espace-5: 2.5rem;
 
-  color-scheme: light;
+  /* Bouton d'onglet (56 px) + libellé sur deux lignes au plus + marges. */
+  --hauteur-onglets: calc(56px + 1.8rem + 12px);
+
   font-size: 23px;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -98,24 +180,39 @@ html.taille-tres-grand {
   box-sizing: border-box;
 }
 
+html {
+  background: var(--fond);
+}
+
 body {
   margin: 0;
   background: var(--fond);
   color: var(--texte);
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif;
+  font-family: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
   font-size: 1rem;
+  font-weight: 500;
   line-height: 1.4;
   overflow-wrap: break-word;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
 }
 
 h1,
 h2,
+h3,
 p {
   margin: 0;
 }
 
+button {
+  font: inherit;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  *::after {
     transition: none !important;
     animation: none !important;
   }
@@ -126,7 +223,7 @@ p {
 .ecran {
   display: flex;
   flex-direction: column;
-  gap: var(--espace-4);
+  gap: 1.25rem;
   width: 100%;
   max-width: 480px;
   min-height: 100vh;
@@ -136,15 +233,29 @@ p {
     calc(var(--espace-4) + env(safe-area-inset-bottom)) calc(var(--espace-3) + env(safe-area-inset-left));
 }
 
+.ecran.avec-onglets {
+  padding-bottom: calc(var(--hauteur-onglets) + var(--espace-4) + env(safe-area-inset-bottom));
+}
+
 .titre {
-  font-size: 1.6rem;
+  font-size: 1.5rem;
   line-height: 1.2;
-  font-weight: 700;
+  font-weight: 800;
+  letter-spacing: -0.01em;
 }
 
 .sous-titre {
   font-size: 1.1rem;
+  line-height: 1.25;
+  font-weight: 800;
+}
+
+.surtitre {
+  font-size: 1rem;
+  line-height: 1.3;
   font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--accent-fonce);
 }
 
 .texte {
@@ -160,10 +271,15 @@ p {
   display: flex;
   flex-direction: column;
   gap: var(--espace-3);
-  padding: var(--espace-4) var(--espace-3);
-  background: var(--surface);
-  border: 1px solid var(--bord);
+  padding: 1.1rem 1rem;
+  background: var(--carte);
   border-radius: var(--rayon);
+}
+
+.icone {
+  flex: 0 0 auto;
+  width: 1.25em;
+  height: 1.25em;
 }
 
 /* Boutons */
@@ -173,52 +289,106 @@ p {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: var(--espace-1);
   width: 100%;
   min-height: 56px;
   padding: var(--espace-2) var(--espace-3);
-  border: 2px solid var(--accent);
-  border-radius: var(--rayon);
-  background: var(--surface);
-  color: var(--accent-fonce);
+  border: 2px solid var(--bordure);
+  border-radius: var(--rayon-bouton);
+  background: var(--fond);
+  color: var(--texte);
   font: inherit;
-  font-weight: 600;
+  font-weight: 700;
+  line-height: 1.25;
   text-align: center;
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    transform 150ms ease;
 }
 
-.bouton:active {
-  background: #eef4f8;
+.bouton:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.bouton:disabled {
+  cursor: default;
 }
 
 .bouton-principal {
-  min-height: 8rem;
-  gap: var(--espace-1);
-  padding: var(--espace-4) var(--espace-2);
+  flex-direction: row;
+  gap: var(--espace-2);
+  min-height: 64px;
+  padding: var(--espace-3);
   border-color: var(--accent);
   background: var(--accent);
   color: var(--sur-accent);
-  box-shadow: 0 4px 0 var(--accent-fonce);
+  box-shadow: var(--ombre-accent);
 }
 
-.bouton-principal:active {
-  background: var(--accent-fonce);
+.bouton-principal:has(.bouton-aide) {
+  flex-direction: column;
+  gap: var(--espace-1);
 }
 
 .bouton-titre {
-  font-size: 1.35rem;
-  font-weight: 700;
+  font-size: 1.1rem;
+  font-weight: 800;
 }
 
 .bouton-aide {
   font-size: 1rem;
-  font-weight: 400;
+  font-weight: 500;
+}
+
+.bouton-principal .icone {
+  width: 1.1rem;
+  height: 1.1rem;
 }
 
 .bouton-secondaire {
-  background: var(--surface);
+  border-color: var(--carte);
+  background: var(--carte);
   color: var(--accent-fonce);
+}
+
+.carte .bouton-secondaire {
+  border-color: var(--bordure);
+  background: var(--fond);
+}
+
+.bouton-rond {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--carte);
+  color: var(--accent-fonce);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    transform 150ms ease;
+}
+
+.bouton-rond:active {
+  transform: scale(0.94);
+}
+
+.bouton-rond .icone {
+  width: 26px;
+  height: 26px;
 }
 
 .lien {
@@ -229,6 +399,7 @@ p {
   background: none;
   color: var(--accent-fonce);
   font: inherit;
+  font-weight: 700;
   text-decoration: underline;
   text-underline-offset: 0.2em;
   cursor: pointer;
@@ -253,65 +424,282 @@ p {
 }
 
 .choix[aria-pressed='true'] {
+  border-color: var(--accent);
   background: var(--accent);
   color: var(--sur-accent);
 }
 
 .etat-juste,
 .choix.etat-juste {
-  border-color: var(--juste);
+  border-color: var(--juste-trait);
   background: var(--juste-fond);
-  color: var(--juste);
+  color: var(--juste-texte);
 }
 
 .etat-faux,
 .choix.etat-faux {
-  border-color: var(--faux);
+  border-color: var(--faux-trait);
   background: var(--faux-fond);
-  color: var(--faux);
+  color: var(--faux-texte);
+}
+
+.bandeau {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-3);
+  padding: var(--espace-3);
+  border: 2px solid transparent;
+  border-radius: var(--rayon);
+  font-weight: 700;
+}
+
+.bravo {
+  padding: var(--espace-3);
+  border-radius: var(--rayon-bouton);
+  background: var(--juste-fond);
+  color: var(--juste-texte);
+  font-weight: 700;
+  text-align: center;
 }
 
 .barre {
   width: 100%;
-  height: 0.6rem;
+  height: 0.5rem;
+  min-height: 10px;
   overflow: hidden;
   border-radius: 999px;
-  background: var(--bord);
+  background: var(--bordure);
 }
 
 .barre > div {
   height: 100%;
   border-radius: inherit;
   background: var(--accent);
+  transition: width 150ms ease;
 }
 
 /* Focus visible au clavier, sur tout ce qui se touche */
 
 :focus-visible {
-  outline: 4px solid var(--focus);
+  outline: 3px solid var(--focus);
   outline-offset: 3px;
+}
+
+/* Barre d'onglets */
+
+.onglets {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 6px calc(4px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom))
+    calc(4px + env(safe-area-inset-left));
+  border-top: 1px solid var(--bordure);
+  background: var(--fond);
+  transition: background-color 150ms ease;
+}
+
+.onglet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 3px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 6px 2px;
+  border: none;
+  border-radius: var(--rayon-petit);
+  background: none;
+  color: var(--texte-doux);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 150ms ease;
+}
+
+.onglet .icone {
+  width: 26px;
+  height: 26px;
+}
+
+.onglet-nom {
+  max-width: 100%;
+  font-size: 0.75rem;
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.onglet[aria-current='page'] {
+  color: var(--accent-fonce);
+  font-weight: 800;
 }
 
 /* Accueil */
 
-.compteurs {
+.accueil-haut {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--espace-3);
+}
+
+.salut {
   display: flex;
   flex-direction: column;
-  gap: var(--espace-1);
-  font-size: 1.1rem;
+  gap: 2px;
+  min-width: 0;
 }
 
-.bravo {
-  padding: var(--espace-3);
-  border-radius: var(--rayon);
-  background: var(--juste-fond);
-  color: var(--juste);
+.salut-petit {
+  color: var(--texte-doux);
+  font-weight: 600;
+}
+
+.carte-accent {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-2);
+  overflow: hidden;
+  padding: 1.2rem 1.1rem 1.1rem;
+  border-radius: var(--rayon-grand);
+  background: var(--vedette-fond);
+  color: var(--vedette-texte);
+  box-shadow: var(--ombre-accent);
+}
+
+.carte-accent::before {
+  content: '';
+  position: absolute;
+  top: -48px;
+  right: -48px;
+  width: 170px;
+  height: 170px;
+  border-radius: 50%;
+  background: var(--vedette-cercle);
+  pointer-events: none;
+}
+
+.carte-accent > * {
+  position: relative;
+}
+
+.carte-accent-haut {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espace-3);
+}
+
+.carte-accent .surtitre {
+  color: var(--vedette-texte);
+}
+
+.pastille {
+  flex: 0 0 auto;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--touche);
+}
+
+.seance-grand {
+  font-size: 1.4rem;
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.seance-detail {
+  font-weight: 600;
+}
+
+.bravo-du-jour {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-2);
   font-weight: 700;
-  text-align: center;
 }
 
-.accueil .liens {
-  margin-top: auto;
+.carte-accent .bouton-principal {
+  margin-top: var(--espace-2);
+  border-color: var(--vedette-bouton-fond);
+  background: var(--vedette-bouton-fond);
+  color: var(--vedette-bouton-texte);
+  box-shadow: none;
+}
+
+.tuiles {
+  display: flex;
+  gap: 0.7rem;
+}
+
+.tuile {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 0.8rem 0.9rem;
+  border-radius: 22px;
+  background: var(--carte);
+}
+
+.tuile-nombre {
+  font-size: 1.6rem;
+  line-height: 1.1;
+  font-weight: 800;
+  color: var(--accent-fonce);
+}
+
+.tuile-nom {
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--texte-doux);
+}
+
+.tuile-touche {
+  background: var(--touche-fond);
+}
+
+.tuile-touche .tuile-nombre,
+.tuile-touche .tuile-nom {
+  color: var(--touche-texte);
+}
+
+.carte-lecon {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  padding: 1rem;
+  border: 2px solid var(--bordure);
+  border-radius: 22px;
+}
+
+.carte-lecon-haut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--espace-1) var(--espace-3);
+}
+
+.carte-lecon-titre {
+  font-size: 1.1rem;
+  line-height: 1.25;
+  font-weight: 700;
 }
 
 .aide-voix {
@@ -324,11 +712,7 @@ p {
   display: none;
 }
 
-/* Boutons à pictogramme */
-
-.bouton:disabled {
-  cursor: default;
-}
+/* Boutons à icône */
 
 .bouton-icone {
   display: inline-flex;
@@ -339,9 +723,9 @@ p {
   min-width: 56px;
   height: 56px;
   padding: 0;
-  border: 2px solid var(--accent);
-  border-radius: var(--rayon);
-  background: var(--surface);
+  border: 2px solid var(--bordure);
+  border-radius: var(--rayon-petit);
+  background: var(--fond);
   color: var(--accent-fonce);
   font: inherit;
   cursor: pointer;
@@ -349,9 +733,9 @@ p {
   -webkit-tap-highlight-color: transparent;
 }
 
-.icone {
-  font-size: 1.3rem;
-  line-height: 1;
+.bouton-icone .icone {
+  width: 26px;
+  height: 26px;
 }
 
 /* Séance */
@@ -371,8 +755,15 @@ p {
 }
 
 .fermer {
-  border-color: var(--bord);
-  color: var(--texte-doux);
+  border-color: var(--carte);
+  border-radius: 50%;
+  background: var(--carte);
+  color: var(--accent-fonce);
+}
+
+.fermer .icone {
+  width: 22px;
+  height: 22px;
 }
 
 .carte-seance {
@@ -384,20 +775,24 @@ p {
 .vedette {
   font-size: 1.8rem;
   line-height: 1.2;
-  font-weight: 700;
+  font-weight: 800;
+  letter-spacing: -0.01em;
 }
 
 .francais {
   font-size: 1.2rem;
+  font-weight: 600;
 }
 
 .prononciation {
   color: var(--texte-doux);
   font-style: italic;
+  font-weight: 600;
 }
 
 .consigne {
   color: var(--texte-doux);
+  font-weight: 600;
 }
 
 .rangee-ecoute {
@@ -416,22 +811,26 @@ p {
 .reponses {
   display: flex;
   flex-direction: column;
-  gap: var(--espace-2);
+  gap: 0.7rem;
+}
+
+.reponses .choix {
+  min-height: 64px;
+  font-size: 1.05rem;
 }
 
 .choix:disabled {
-  border-color: var(--bord);
   color: var(--texte-doux);
 }
 
 .choix.etat-juste:disabled {
-  border-color: var(--juste);
-  color: var(--juste);
+  border-color: var(--juste-trait);
+  color: var(--juste-texte);
 }
 
 .choix.etat-faux:disabled {
-  border-color: var(--faux);
-  color: var(--faux);
+  border-color: var(--faux-trait);
+  color: var(--faux-texte);
 }
 
 .retour {
@@ -449,33 +848,31 @@ p {
   flex-direction: column;
   gap: var(--espace-1);
   padding: var(--espace-3);
-  border: 2px solid var(--bord);
-  border-radius: var(--rayon);
-  font-weight: 600;
+  border: 2px solid var(--bordure);
+  border-radius: var(--rayon-bouton);
+  font-weight: 700;
 }
 
 .aide-reponse {
-  font-weight: 400;
+  font-weight: 500;
 }
 
 .reponse-en {
   font-size: 1.2rem;
-  font-weight: 700;
+  font-weight: 800;
 }
 
 .bouton-suivant {
+  border-color: var(--accent);
   background: var(--accent);
   color: var(--sur-accent);
   font-size: 1.1rem;
-}
-
-.bouton-suivant:active {
-  background: var(--accent-fonce);
+  font-weight: 800;
 }
 
 .bouton-suivant:disabled {
-  border-color: var(--bord);
-  background: var(--bord);
+  border-color: var(--bordure);
+  background: var(--bordure);
   color: var(--texte-doux);
 }
 
@@ -487,11 +884,11 @@ p {
   gap: var(--espace-2);
   min-height: calc(56px + 2 * var(--espace-2));
   padding: var(--espace-2);
-  border-radius: var(--rayon);
+  border-radius: var(--rayon-bouton);
 }
 
 .phrase-ordre {
-  border: 2px dashed var(--bord);
+  border: 2px dashed var(--texte-doux);
 }
 
 .phrase-ordre.etat-juste,
@@ -502,6 +899,7 @@ p {
 .mot {
   width: auto;
   max-width: 100%;
+  border-radius: 999px;
 }
 
 .mot:disabled {
@@ -514,18 +912,23 @@ p {
   width: 6rem;
   height: 6rem;
   min-height: 6rem;
+  border-color: var(--accent);
   border-radius: 50%;
   background: var(--accent);
   color: var(--sur-accent);
+  box-shadow: var(--ombre-accent);
 }
 
 .micro .icone {
-  font-size: 2.4rem;
+  width: 2.6rem;
+  height: 2.6rem;
 }
 
 .micro:disabled {
-  border-color: var(--bord);
-  background: var(--bord);
+  border-color: var(--bordure);
+  background: var(--bordure);
+  color: var(--texte-doux);
+  box-shadow: none;
 }
 
 /* Fin de séance */
@@ -551,7 +954,7 @@ p {
 }
 
 .nouveaute-en {
-  font-weight: 700;
+  font-weight: 800;
 }
 
 /* Aller plus loin (écran .plus) */
@@ -570,8 +973,9 @@ p {
   flex-direction: column;
   gap: var(--espace-2);
   padding: var(--espace-3);
-  border: 1px solid var(--bord);
-  border-radius: var(--rayon-petit);
+  border: 2px solid var(--bordure);
+  border-radius: var(--rayon-bouton);
+  background: var(--fond);
   scroll-margin: var(--espace-4);
 }
 
@@ -580,23 +984,24 @@ p {
 }
 
 .lecon-etat {
+  display: flex;
+  align-items: center;
   font-size: 1rem;
   color: var(--texte-doux);
 }
 
 .coche {
+  display: inline-flex;
   margin-right: var(--espace-2);
-  color: var(--juste);
-  font-weight: 700;
+  color: var(--juste-trait);
 }
 
 .lecon-faite .lecon-etat {
-  color: var(--juste);
+  color: var(--juste-texte);
 }
 
 .lecon-en-cours {
-  border: 3px solid var(--accent);
-  background: var(--fond);
+  border-color: var(--accent);
 }
 
 .lecon-a-venir {
@@ -606,7 +1011,7 @@ p {
 }
 
 .lecon-a-venir .lecon-titre {
-  font-weight: 400;
+  font-weight: 500;
 }
 
 /* Mes mots (écran .mots) */

@@ -19,16 +19,29 @@ export const T = {
 
   home: {
     hello: 'Bonjour !',
+    ready: "Prête pour l'anglais ?",
+    /** Phrase complète, reprise par « Mes mots ». */
     learned: (n: number): string => `Tu as appris ${plural(n, 'mot', 'mots')}`,
-    days: (n: number): string => `Tu es venue ${plural(n, 'jour', 'jours')}`,
+    /** Libellés des tuiles, sous le grand chiffre. */
+    learnedLabel: (n: number): string => (n === 1 ? 'mot appris' : 'mots appris'),
+    daysLabel: (n: number): string => (n === 1 ? 'jour de présence' : 'jours de présence'),
+    /** Carte de la séance du jour. */
+    today: 'Séance du jour',
+    fresh: (n: number): string => plural(n, 'nouveau mot', 'nouveaux mots'),
+    toReview: (n: number): string => plural(n, 'mot à revoir', 'mots à revoir'),
+    /** Séance de révision libre, quand il n'y a plus rien de nouveau ni rien à revoir. */
+    reviewAll: 'Révision de tes mots',
     doneToday: "Bravo, c'est fait pour aujourd'hui !",
     start: 'Commencer',
     startHint: 'la séance du jour',
     continue: 'Continuer',
-    continueHint: 'une nouvelle séance',
-    more: 'Aller plus loin',
-    words: 'Mes mots',
-    settings: 'Réglages',
+    /** Carte de la leçon en cours. */
+    lesson: 'Leçon en cours',
+    lessonOf: (index: number, count: number): string => `Leçon ${index} sur ${count}`,
+    lessonProgress: 'Avancement de la leçon',
+    /** Étiquettes du bouton jour / nuit (il montre la lune en mode jour, le soleil en mode nuit). */
+    toNight: 'Passer en mode nuit',
+    toDay: 'Passer en mode jour',
     /** Avis calme quand le téléphone n'a pas de voix anglaise. */
     noVoice: "La voix anglaise n'est pas encore installée sur ce téléphone.",
     installVoice: 'Installer la voix anglaise',
@@ -64,8 +77,15 @@ export const T = {
     stateCurrent: 'En cours',
     /** Quand tout le programme est fini. */
     programDone: 'Bravo, tu as fait toutes les leçons ! Tu peux en refaire autant que tu veux.',
-    /** Pictogramme de la coche d'une leçon faite. */
-    check: '✓',
+  },
+
+  /** Barre d'onglets, en bas des écrans principaux. */
+  tabs: {
+    label: 'Menu',
+    home: 'Accueil',
+    more: 'Parcours',
+    words: 'Mes mots',
+    settings: 'Réglages',
   },
 
   words: {
@@ -91,13 +111,6 @@ export const T = {
   },
 
   cards: {
-    /** Pictogrammes des boutons ; le sens est donné par les étiquettes ci-dessous. */
-    icons: {
-      close: '✕',
-      listen: '🔊',
-      slow: '🐢',
-      mic: '🎤',
-    },
     listen: 'Écouter',
     slow: 'Écouter lentement',
     listenAgain: 'Réécouter',

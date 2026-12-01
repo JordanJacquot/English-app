@@ -2,6 +2,7 @@
 import type { Item } from '../../content/types';
 import type { App } from '../app';
 import { button, el, fr } from '../dom';
+import { icon } from '../icons';
 import { pick, T } from '../texts';
 
 /** Dit l'anglais à la vitesse réglée, sans jamais attendre la fin du son. */
@@ -18,7 +19,7 @@ export function listenButton(app: App, text: string, label: string = T.cards.lis
     },
     () => say(app, text),
     [
-      el('span', { class: 'icone', text: T.cards.icons.listen, attrs: { 'aria-hidden': 'true' } }),
+      icon('sound'),
       !iconOnly && el('span', { text: label }),
     ],
   );
@@ -40,7 +41,7 @@ export function slowButton(app: App, text: string): HTMLButtonElement {
   return button(
     { class: 'bouton bouton-secondaire bouton-icone', attrs: { 'aria-label': T.cards.slow } },
     () => say(app, text, true),
-    [el('span', { class: 'icone', text: T.cards.icons.slow, attrs: { 'aria-hidden': 'true' } })],
+    [icon('turtle')],
   );
 }
 

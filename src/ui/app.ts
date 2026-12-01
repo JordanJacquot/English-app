@@ -11,6 +11,7 @@ import * as more from './screens/more';
 import * as session from './screens/session';
 import * as settings from './screens/settings';
 import * as words from './screens/words';
+import { applyTheme } from './theme';
 
 export interface App {
   progress: Progress;
@@ -28,7 +29,7 @@ export interface App {
   today(): Day;
   /** Vide l'écran, affiche `screen`, remonte en haut, et remet `onBack` à null. */
   go(screen: Screen): void;
-  /** Remplace app.progress, applique la taille du texte, enregistre. */
+  /** Remplace app.progress, applique la taille du texte et le thème, enregistre. */
   save(p: Progress): Promise<void>;
   /**
    * Retour du téléphone propre à l'écran affiché (en séance : comme la croix). Remis à null à chaque `go` ;
@@ -85,6 +86,7 @@ export async function startApp(
 ): Promise<App> {
   const progress = await loadProgress(deps.store);
   applyTextSize(progress.settings.textSize);
+  applyTheme(progress.settings.theme);
   let current: ScreenName = 'home';
 
   const app: App = {
@@ -106,6 +108,7 @@ export async function startApp(
     async save(p) {
       app.progress = p;
       applyTextSize(p.settings.textSize);
+      applyTheme(p.settings.theme);
       await saveProgress(deps.store, p);
     },
     back() {

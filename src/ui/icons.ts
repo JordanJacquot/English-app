@@ -1,0 +1,92 @@
+// Icônes dessinées en traits (pas d'émoji : leur dessin change d'un téléphone à l'autre). Elles prennent la couleur
+// du texte (currentColor) et sont cachées au lecteur d'écran : le bouton qui les porte a toujours un texte ou une
+// étiquette. Grille de 24 sur 24 ; la taille vient de la classe .icone.
+
+export type IconName =
+  | 'home'
+  | 'path'
+  | 'book'
+  | 'sliders'
+  | 'sun'
+  | 'moon'
+  | 'close'
+  | 'sound'
+  | 'turtle'
+  | 'mic'
+  | 'check'
+  | 'arrow'
+  | 'play'
+  | 'again';
+
+type Shape = ['path' | 'circle' | 'rect', Record<string, string>];
+
+const SVG = 'http://www.w3.org/2000/svg';
+
+const line = (d: string): Shape => ['path', { d }];
+const solid = (d: string): Shape => ['path', { d, fill: 'currentColor' }];
+const circle = (cx: number, cy: number, r: number): Shape => ['circle', { cx: `${cx}`, cy: `${cy}`, r: `${r}` }];
+
+/** Chaque icône : ses formes, et l'épaisseur du trait (2,2 si rien n'est dit). */
+const ICONS: Record<IconName, { stroke?: number; shapes: Shape[] }> = {
+  home: { shapes: [line('M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z')] },
+  path: {
+    shapes: [circle(6, 18, 2.5), circle(18, 4.5, 2.5), line('M8.5 18H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5')],
+  },
+  book: { shapes: [line('M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z'), line('M9 9h6M9 13h4')] },
+  sliders: { shapes: [line('M4 7h10M18 7h2M4 17h2M10 17h10'), circle(16, 7, 2), circle(8, 17, 2)] },
+  sun: {
+    shapes: [
+      circle(12, 12, 4),
+      line('M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4'),
+    ],
+  },
+  moon: { shapes: [line('M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z')] },
+  close: { stroke: 2.6, shapes: [line('M6 6l12 12M18 6L6 18')] },
+  sound: { shapes: [solid('M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z'), line('M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11')] },
+  turtle: {
+    shapes: [
+      line('M4 15.5a7.5 7 0 0 1 15 0z'),
+      line('M8.5 15.5l3-5 3 5'),
+      circle(20.5, 13, 2),
+      line('M7 15.5v3M16 15.5v3M4 15.5L2 17'),
+    ],
+  },
+  mic: {
+    shapes: [
+      ['rect', { x: '9', y: '3', width: '6', height: '11', rx: '3' }],
+      line('M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7'),
+    ],
+  },
+  check: { stroke: 2.6, shapes: [line('M5 12.5l4.5 4.5L19 7.5')] },
+  arrow: { stroke: 2.6, shapes: [line('M5 12h14M13 6l6 6-6 6')] },
+  play: { shapes: [solid('M7 4.5v15l13-7.5z')] },
+  again: { shapes: [line('M4 12a8 8 0 1 0 2.3-5.6L4 8.7'), line('M4 4v4.7h4.7')] },
+};
+
+function setAll(node: Element, attrs: Record<string, string>): void {
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+}
+
+/** Une nouvelle icône à chaque appel (un même nœud ne peut pas être à deux endroits). */
+export function icon(name: IconName): SVGElement {
+  const def = ICONS[name];
+  const svg = document.createElementNS(SVG, 'svg');
+  setAll(svg, {
+    class: 'icone',
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': `${def.stroke ?? 2.2}`,
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    'aria-hidden': 'true',
+    focusable: 'false',
+    'data-icone': name,
+  });
+  for (const [tag, attrs] of def.shapes) {
+    const shape = document.createElementNS(SVG, tag);
+    setAll(shape, attrs);
+    svg.append(shape);
+  }
+  return svg;
+}

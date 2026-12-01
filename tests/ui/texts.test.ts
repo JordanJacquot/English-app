@@ -56,7 +56,34 @@ describe('textes', () => {
   it('compteurs au singulier pour 1, au pluriel sinon', () => {
     expect(T.home.learned(1)).toBe('Tu as appris 1 mot');
     expect(T.home.learned(42)).toBe('Tu as appris 42 mots');
-    expect(T.home.days(1)).toBe('Tu es venue 1 jour');
-    expect(T.home.days(6)).toBe('Tu es venue 6 jours');
+    expect(T.home.learnedLabel(1)).toBe('mot appris');
+    expect(T.home.learnedLabel(42)).toBe('mots appris');
+    expect(T.home.daysLabel(1)).toBe('jour de présence');
+    expect(T.home.daysLabel(6)).toBe('jours de présence');
+    expect(T.home.fresh(1)).toBe('1 nouveau mot');
+    expect(T.home.fresh(4)).toBe('4 nouveaux mots');
+    expect(T.home.toReview(1)).toBe('1 mot à revoir');
+    expect(T.home.toReview(8)).toBe('8 mots à revoir');
+    expect(T.home.lessonOf(3, 30)).toBe('Leçon 3 sur 30');
+  });
+
+  it('aucun émoji ni pictogramme dans les textes (leur dessin change selon le téléphone)', () => {
+    // Flèches, symboles divers, pictogrammes techniques, formes, symboles et dingbats, flèches et symboles
+    // supplémentaires, variantes de présentation, puis tous les plans des émoji.
+    const ranges: [number, number][] = [
+      [0x2190, 0x21ff],
+      [0x2300, 0x23ff],
+      [0x25a0, 0x27bf],
+      [0x2900, 0x297f],
+      [0x2b00, 0x2bff],
+      [0xfe0e, 0xfe0f],
+      [0x1f000, 0x1faff],
+    ];
+    const isPicto = (ch: string): boolean => {
+      const cp = ch.codePointAt(0)!;
+      return ranges.some(([lo, hi]) => cp >= lo && cp <= hi) || /\p{Extended_Pictographic}/u.test(ch);
+    };
+    const bad = texts.filter(([, s]) => [...s].some(isPicto)).map(([p, s]) => `${p} : ${s}`);
+    expect(bad).toEqual([]);
   });
 });

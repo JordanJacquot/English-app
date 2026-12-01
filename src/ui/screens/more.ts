@@ -3,6 +3,7 @@ import type { Lesson, Theme } from '../../content/types';
 import { currentLesson, planLesson } from '../../core/session';
 import type { App, ScreenOf } from '../app';
 import { button, el, fr } from '../dom';
+import { icon } from '../icons';
 import { T } from '../texts';
 
 type State = 'faite' | 'en-cours' | 'a-venir';
@@ -23,7 +24,7 @@ function lessonRow(app: App, lesson: Lesson, state: State): HTMLElement {
     el('div', { class: 'lecon-textes' }, [
       el('p', { class: 'lecon-titre', text: fr(lesson.title) }),
       el('p', { class: 'lecon-etat' }, [
-        state === 'faite' && el('span', { class: 'coche', text: T.more.check, attrs: { 'aria-hidden': 'true' } }),
+        state === 'faite' && el('span', { class: 'coche', attrs: { 'aria-hidden': 'true' } }, [icon('check')]),
         el('span', { text: label }),
       ]),
     ]),
